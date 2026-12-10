@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<result>
+  <setup>
+    <classification xml:space="preserve">Classification</classification>
+    <currentForm xml:space="preserve">JAVASCRIPT-JSON</currentForm>
+    <filename xml:space="preserve">JAVASCRIPT-JSON.JAVASCRIPT-JSON.dat</filename>
+    <shortName xml:space="preserve">JAVASCRIPT-JSON.JAVASCRIPT-JSON.dat</shortName>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_MD5</name>
+      <value xml:space="preserve">2621fa18c9565b41359880172c29e8d3</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_CRC32</name>
+      <value xml:space="preserve">323538363238363232</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_SSDEEP</name>
+      <value xml:space="preserve">6:NlWr6RprL87zKG04z6W+RoD61dARJAukeRUgULrVccKjHiT/WcQzlWcunuNUK9NE:GrMprL87X+XrAOu7UTIH1IrMN/8</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_SHA-1</name>
+      <value xml:space="preserve">bd0ae0e75c660d4e752c41cb88bfd9bf22e2e2d1</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_SHA-256</name>
+      <value xml:space="preserve">c6311175a761420d02c8d52879733040e707e62ac2bdc5fe2c3d0fb9fe242c7d</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">FILETYPE</name>
+      <value xml:space="preserve">JAVASCRIPT-JSON</value>
+    </meta>
+  </setup>
+  <answers>
+    <data xml:space="preserve" length="504">{
+    "firstName": "John",
+    "lastName": "Smith",
+    "isAlive": true,
+    "age": 25,
+    "height_cm": 167.64,
+    "address": {
+        "streetAddress": "21 2nd Street",
+        "city": "New York",
+        "state": "NY",
+        "postalCode": "10021-3100"
+    },
+    "phoneNumbers": [
+        { "type": "home", "number": "212 555-1234" },
+        { "type": "office",  "number": "646 555-4567" },
+        { "type": "mysterious", "number": "٠١٢٣٤٥" }
+    ],
+    "some_name": "some\node\content" 
+}
+</data>
+    <classification xml:space="preserve">Classification</classification>
+    <currentForm xml:space="preserve">JAVASCRIPT-JSON</currentForm>
+    <filename xml:space="preserve">JAVASCRIPT-JSON.JAVASCRIPT-JSON.dat</filename>
+    <shortName xml:space="preserve">JAVASCRIPT-JSON.JAVASCRIPT-JSON.dat</shortName>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_MD5</name>
+      <value xml:space="preserve">2621fa18c9565b41359880172c29e8d3</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_CRC32</name>
+      <value xml:space="preserve">323538363238363232</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_SSDEEP</name>
+      <value xml:space="preserve">6:NlWr6RprL87zKG04z6W+RoD61dARJAukeRUgULrVccKjHiT/WcQzlWcunuNUK9NE:GrMprL87X+XrAOu7UTIH1IrMN/8</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_SHA-1</name>
+      <value xml:space="preserve">bd0ae0e75c660d4e752c41cb88bfd9bf22e2e2d1</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">CHECKSUM_SHA-256</name>
+      <value xml:space="preserve">c6311175a761420d02c8d52879733040e707e62ac2bdc5fe2c3d0fb9fe242c7d</value>
+    </meta>
+    <meta>
+      <name xml:space="preserve">FILETYPE</name>
+      <value xml:space="preserve">JAVASCRIPT-JSON</value>
+    </meta>
+  </answers>
+</result>
