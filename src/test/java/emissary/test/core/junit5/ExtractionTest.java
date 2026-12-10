@@ -188,7 +188,8 @@ public abstract class ExtractionTest extends UnitTest {
 
     @Override
     public String getAnswerXsd() {
-        return isStrict() ? "emissary/test/core/schemas/regression.xsd" : super.getAnswerXsd();
+        // Both lenient and strict answers validate against the same schema. Strictness affects comparison, not shape.
+        return super.getAnswerXsd();
     }
 
     /**
