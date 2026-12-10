@@ -45,7 +45,12 @@ package emissary.test.core.junit5;
  * logged when they are used. To verify that a test suite has fully migrated, run with
  * {@code -Demissary.test.strict.requireSetup=true}; strict tests that lack a {@code <setup>} block (or which do not
  * declare a form in it) will then fail.
+ *
+ * @deprecated Prefer {@link ExtractionTest} with strict mode enabled via {@link ExtractionTest#setStrict(boolean)}. The
+ *             strict/regression distinction is being consolidated into {@link ExtractionTest}; this subclass is
+ *             retained for backwards compatibility only and will be removed in a future major release.
  */
+@Deprecated
 public abstract class RegressionTest extends ExtractionTest {
 
     @Override

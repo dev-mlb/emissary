@@ -69,6 +69,12 @@ public abstract class ExtractionTest extends UnitTest {
 
     private volatile AnswerGenerator answerGenerator;
 
+    /**
+     * @deprecated Use {@link #isStrict()} / {@link #setStrict(boolean)} instead of reading this field directly. Strict mode
+     *             is being consolidated into {@link ExtractionTest} and this field will be removed in a future major
+     *             release.
+     */
+    @Deprecated
     protected boolean strict = false;
     @Nullable
     protected String generateAnswerFiles = null;
@@ -121,7 +127,10 @@ public abstract class ExtractionTest extends UnitTest {
      * complete snapshot compliance.
      *
      * @return {@code true} for regression mode, {@code false} otherwise
+     * @deprecated The strict/regression distinction is being consolidated into {@link ExtractionTest}. This method is
+     *             retained for backwards compatibility and will be removed in a future major release.
      */
+    @Deprecated
     public boolean isStrict() {
         return this.strict;
     }
@@ -135,7 +144,10 @@ public abstract class ExtractionTest extends UnitTest {
      * @param strict {@code true} to enforce strict/regression mode (exact-match validation); {@code false} to enforce
      *        lenient/extraction mode (subset validation).
      * @see #isStrict() for a detailed breakdown of the behavioral differences between modes.
+     * @deprecated The strict/regression distinction is being consolidated into {@link ExtractionTest}. This method is
+     *             retained for backwards compatibility and will be removed in a future major release.
      */
+    @Deprecated
     public void setStrict(boolean strict) {
         this.strict = strict;
     }
