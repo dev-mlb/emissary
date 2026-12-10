@@ -16,10 +16,13 @@ public class RegressionTestAnswerGenerator extends AnswerGenerator {
         try {
             final Path datFileUrl = Path.of(new ResourceReader().getResource(resource).toURI());
             final InitialFinalFormFormat datFile = new InitialFinalFormFormat(datFileUrl);
-            if (!finalIbdo.currentForm().equals(datFile.getFinalForm())) {
+            final String filenameFinalForm = datFile.getFinalForm();
+            // A missing final form in the filename means this is a setup-driven regression test;
+            // the expected final form comes from the <answers> block and is verified by the diff.
+            if (filenameFinalForm != null && !finalIbdo.currentForm().equals(filenameFinalForm)) {
                 fail(String.format(Locale.ROOT,
                         "Final form from place [%s] didn't match final form in filename [%s]", finalIbdo.currentForm(),
-                        datFile.getFinalForm()));
+                        filenameFinalForm));
             }
         } catch (final URISyntaxException e) {
             fail("Couldn't get path for resource: " + resource, e);
