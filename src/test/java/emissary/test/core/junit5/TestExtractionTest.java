@@ -86,4 +86,29 @@ class TestExtractionTest extends UnitTest {
         d.addProcessingError("test processing error 2");
         test.checkAnswers(answerDoc, d, null, PROC_ERROR_RESOURCE);
     }
+
+    @Test
+    // Deliberately exercise the framework hook directly to guard the lenient filename-form derivation.
+    @SuppressWarnings("ForOverride")
+    void testLenientInitialFormKeepsDotsAndStripsSuffix() {
+        ExtractionTest test = spy(ExtractionTest.class);
+
+        assertEquals("20_newsgroups.sci.electronics.52434",
+                test.getInitialForm("emissary/analyze/MinhashPlaceTest/20_newsgroups.sci.electronics.52434.dat"));
+        assertEquals("withExifAndIptc.jpg",
+                test.getInitialForm("emissary/analyze/XMPPlaceTest/withExifAndIptc.jpg.dat"));
+        assertEquals("1254",
+                test.getInitialForm("emissary/extract/ICalExtractionPlaceTest/1254@2.dat"));
+    }
+
+    @Test
+    // Deliberately exercise the framework hook directly; strict mode and the deprecated setter are under test here.
+    @SuppressWarnings({"deprecation", "ForOverride"})
+    void testStrictInitialFormUsesFilenameFormat() {
+        ExtractionTest test = spy(ExtractionTest.class);
+        test.setStrict(true);
+
+        assertEquals("JAVASCRIPT-JSON",
+                test.getInitialForm("emissary/transform/JsonEscapePlaceStrictTest/JAVASCRIPT-JSON.JAVASCRIPT-JSON.dat"));
+    }
 }
