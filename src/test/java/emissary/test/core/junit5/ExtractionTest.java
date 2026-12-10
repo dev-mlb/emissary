@@ -566,6 +566,11 @@ public abstract class ExtractionTest extends UnitTest {
         } else {
             checkAnswersLenient(Optional.ofNullable(parent).orElse(root), payload, attachments, tname);
         }
+
+        // Log event verification is mode-independent and only active when a logger was configured
+        if (getLogbackLoggerName() != null) {
+            assertIterableEquals(SimplifiedLogEvent.fromXml(parent != null ? parent : root), actualSimplifiedLogEvents);
+        }
     }
 
     /**
@@ -609,9 +614,6 @@ public abstract class ExtractionTest extends UnitTest {
                 place.getClass().getName(), getDiffCheck());
 
         assertDifferences(differences);
-
-        // Strict mode also validates Log Events
-        assertIterableEquals(SimplifiedLogEvent.fromXml(parent), actualSimplifiedLogEvents);
     }
 
     protected void assertDifferences(final String differences) {
