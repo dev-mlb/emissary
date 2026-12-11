@@ -566,6 +566,16 @@ public abstract class ExtractionTest extends UnitTest {
         } else {
             checkAnswersLenient(Optional.ofNullable(parent).orElse(root), payload, attachments, tname);
         }
+
+        // Verify log events only when a logger was configured. Lenient tests additionally require the
+        // answer document to declare expected events, preserving the historical behavior of ignoring
+        // captured logs for lenient tests that did not ask for them.
+        if (getLogbackLoggerName() != null) {
+            List<SimplifiedLogEvent> expectedLogEvents = SimplifiedLogEvent.fromXml(parent != null ? parent : root);
+            if (isStrict() || !expectedLogEvents.isEmpty()) {
+                assertIterableEquals(expectedLogEvents, actualSimplifiedLogEvents);
+            }
+        }
     }
 
     /**
@@ -609,9 +619,6 @@ public abstract class ExtractionTest extends UnitTest {
                 place.getClass().getName(), getDiffCheck());
 
         assertDifferences(differences);
-
-        // Strict mode also validates Log Events
-        assertIterableEquals(SimplifiedLogEvent.fromXml(parent), actualSimplifiedLogEvents);
     }
 
     protected void assertDifferences(final String differences) {
