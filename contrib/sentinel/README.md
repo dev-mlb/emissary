@@ -1,0 +1,25 @@
+# Sentinel
+
+Sentinel watches Emissary mobile agents and alerts when work stops making progress.
+
+## Why it matters
+
+A stuck agent can hold a worker thread and slow or stop processing. Sentinel turns that silent failure into a visible alert or a controlled recovery.
+
+## How it works
+
+1. Every polling interval Sentinel inspects the active mobile agents.
+2. It records how long each agent stays in the same place.
+3. It compares stuck agents with the current agent pool size.
+4. It runs the configured rules.
+5. When every rule matches, it triggers the configured action.
+
+Only active agents are evaluated. Idle threads count as available capacity.
+
+## Threshold guidance
+
+- `PLACE_THRESHOLD` is greater than 0 and at most 1.
+- The denominator is the current agent pool size, not the configured maximum.
+- The current pool includes active and idle threads.
+- If threads are lost the pool shrinks, so a 100% threshold remains reachable.
+- A threshold of `0.75` means three stuck agents out of four current threads is enough to fire.

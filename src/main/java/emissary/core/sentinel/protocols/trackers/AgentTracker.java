@@ -15,7 +15,6 @@ public class AgentTracker implements Tracker, Comparable<AgentTracker> {
     private String shortName;
     private String directoryEntryKey;
     private long timer = -1;
-    private boolean flagged = false;
 
     public AgentTracker(String agentName) {
         this.agentName = agentName;
@@ -64,6 +63,16 @@ public class AgentTracker implements Tracker, Comparable<AgentTracker> {
         this.directoryEntryKey = directoryEntryKey;
     }
 
+    /**
+     * Whether this tracker currently represents an agent that is actively processing a payload. Trackers are cleared (and
+     * therefore become inactive) when the agent is idle or its payload/place changes.
+     *
+     * @return true if the tracker has a place associated with it
+     */
+    public boolean isActive() {
+        return StringUtils.isNotBlank(directoryEntryKey);
+    }
+
     public String getPlaceName() {
         return getPlaceName(this.directoryEntryKey);
     }
@@ -92,20 +101,11 @@ public class AgentTracker implements Tracker, Comparable<AgentTracker> {
         }
     }
 
-    public boolean isFlagged() {
-        return flagged;
-    }
-
-    public void flag() {
-        this.flagged = true;
-    }
-
     public void clear() {
         this.agentId = "";
         this.shortName = "";
         this.bundleFileName = "";
         this.directoryEntryKey = "";
-        this.flagged = false;
         resetTimer();
     }
 

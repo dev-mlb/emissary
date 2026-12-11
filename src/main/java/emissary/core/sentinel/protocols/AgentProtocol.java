@@ -8,18 +8,22 @@ import emissary.core.NamespaceException;
 import emissary.core.sentinel.Sentinel;
 import emissary.core.sentinel.protocols.rules.AllMaxTime;
 import emissary.core.sentinel.protocols.rules.Rule;
+import emissary.core.sentinel.protocols.rules.RuleResult;
 import emissary.core.sentinel.protocols.trackers.AgentTracker;
+import emissary.core.sentinel.protocols.trackers.Tracker;
 import emissary.directory.DirectoryPlace;
 import emissary.directory.KeyManipulator;
 import emissary.pool.MobileAgentFactory;
+
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 /**
  * This protocol buckets places that are running in mobile agents and then looks at max and min time in place and the
@@ -43,7 +47,11 @@ public class AgentProtocol extends Protocol<AgentTracker> {
         try {
             Map<String, String> map = config.findStringMatchMap(ruleId + "_");
             String rule = map.getOrDefault("RULE", AllMaxTime.class.getName());
-            Object ruleImpl = Factory.create(rule, ruleId, validate(map.get("PLACE_MATCHER")), map.get("TIME_LIMIT_MINUTES"),
+            String placeMatcher = map.get("PLACE_MATCHER");
+            if (StringUtils.isNotBlank(placeMatcher)) {
+                placeMatcher = validate(placeMatcher);
+            }
+            Object ruleImpl = Factory.create(rule, ruleId, placeMatcher, map.get("TIME_LIMIT_MINUTES"),
                     map.get("PLACE_THRESHOLD"));
             if (!(ruleImpl instanceof Rule<?>)) {
                 throw new IOException("Configured rule [" + rule + "] is not a Rule implementation");
@@ -54,6 +62,8 @@ public class AgentProtocol extends Protocol<AgentTracker> {
             return typedRule;
         } catch (NamespaceException e) {
             throw new IOException(e);
+        } catch (AssertionError e) {
+            throw new IOException("Could not create rule [" + ruleId + "]", e);
         }
     }
 
@@ -122,27 +132,49 @@ public class AgentProtocol extends Protocol<AgentTracker> {
     }
 
     /**
-     * Run the configured rules over the watched mobile-agents
+     * Run the configured rules over the watched mobile-agents. Every rule is evaluated (no short-circuiting) so the result
+     * is deterministic, and only active agents are considered. When all rules match, the configured action is triggered
+     * with the union of the agents affected by the rules.
      */
     public void runRules(final Map<String, AgentTracker> agentTrackers) {
-        if (!agentTrackers.isEmpty()) {
-            logger.debug("Running rules on agents {}", agentTrackers);
-            if (rules.values().stream().allMatch(rule -> rule.condition(agentTrackers.values()))) {
-                logger.warn("Sentinel rules matched -- {}", rules.values());
-                action.trigger(agentTrackers.entrySet()
-                        .stream()
-                        .filter(e -> e.getValue().isFlagged())
-                        .collect(Collectors.toMap(
-                                Map.Entry::getKey,
-                                Map.Entry::getValue)));
+        if (rules.isEmpty()) {
+            return;
+        }
+        List<AgentTracker> activeAgents = agentTrackers.values().stream()
+                .filter(AgentTracker::isActive)
+                .sorted()
+                .toList();
+        if (activeAgents.isEmpty()) {
+            return;
+        }
+        logger.debug("Running rules on agents {}", activeAgents);
+        List<Rule<AgentTracker>> orderedRules = rules.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(Map.Entry::getValue)
+                .toList();
+        List<RuleResult<AgentTracker>> results = orderedRules.stream()
+                .map(rule -> rule.evaluate(activeAgents))
+                .toList();
+        if (results.stream().allMatch(RuleResult::matched)) {
+            logger.warn("Sentinel rules matched -- {}", orderedRules);
+            Map<String, Tracker> affected = new TreeMap<>();
+            for (RuleResult<AgentTracker> result : results) {
+                for (AgentTracker tracker : result.affected()) {
+                    affected.put(tracker.getAgentName(), tracker);
+                }
             }
+            action.trigger(affected);
         }
     }
 
     @Override
     public String toString() {
+        List<Rule<AgentTracker>> orderedRules = rules.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(Map.Entry::getValue)
+                .toList();
         return new StringJoiner(", ", "{", "}")
-                .add("\"rules\":" + rules.values())
+                .add("\"rules\":" + orderedRules)
                 .add("\"action\":" + action)
                 .toString();
     }
