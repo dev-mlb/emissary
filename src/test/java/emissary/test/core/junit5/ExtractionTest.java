@@ -6,8 +6,6 @@ import emissary.core.IBaseDataObject;
 import emissary.core.IBaseDataObjectDiffHelper;
 import emissary.core.IBaseDataObjectXmlCodecs;
 import emissary.core.IBaseDataObjectXmlHelper;
-import emissary.core.channels.FileChannelFactory;
-import emissary.core.channels.SeekableByteChannelFactory;
 import emissary.kff.KffDataObjectHandler;
 import emissary.place.IServiceProviderPlace;
 import emissary.test.core.junit5.LogbackTester.SimplifiedLogEvent;
@@ -335,28 +333,29 @@ public abstract class ExtractionTest extends UnitTest {
      */
     @Nullable
     protected IBaseDataObject getInitialIbdo(final String resource) {
-        Path path = getResourcePath(resource);
-        SeekableByteChannelFactory sbcf = FileChannelFactory.create(path);
-        String initialForm = getInitialForm(resource);
+        return createPayload(resource, getRequiredAnswerDocument(resource));
+    }
 
-        IBaseDataObject ibdo = IBaseDataObjectXmlHelper.createStandardInitialIbdo(sbcf, isStrict() ? "Classification" : null, initialForm, kff);
-        ibdo.setChannelFactory(sbcf);
-
-        if (isStrict()) {
-            InitialFinalFormFormat datFile = new InitialFinalFormFormat(path);
-            ibdo.setFilename(datFile.getOriginalFileName());
-            if (datFile.getFinalForm() == null) {
-                // Setup-driven strict test: seed the initial IBDO from the <setup> block so that
-                // answer generation does not depend on forms being encoded in the filename.
-                setupPayload(ibdo, getRequiredAnswerDocument(resource));
-            }
-        } else {
-            Document controlDoc = getRequiredAnswerDocument(resource);
-            ibdo.setFilename(Path.of(resource).toString());
-            setupPayload(ibdo, controlDoc);
+    /**
+     * Build the payload for a dat resource using a single construction path shared by test execution and answer generation.
+     * The dat is read into a standard IBDO using the form derived by {@link #getInitialForm(String)}, then the answer
+     * document's {@code <setup>} block is applied.
+     *
+     * @param resource path to the dat resource
+     * @param controlDoc parsed answer document, or {@code null} when there is no setup to apply
+     * @return the initialized payload
+     */
+    @Nullable
+    protected IBaseDataObject createPayload(final String resource, @Nullable final Document controlDoc) {
+        try (InputStream in = new ResourceReader().getResourceAsStream(resource)) {
+            byte[] data = IOUtils.toByteArray(in);
+            IBaseDataObject payload = DataObjectFactory.getInstance(data, resource, getInitialForm(resource));
+            setupPayload(payload, controlDoc);
+            return payload;
+        } catch (IOException ex) {
+            fail("Cannot read dat resource " + resource, ex);
+            return null;
         }
-
-        return ibdo;
     }
 
     /**
@@ -398,11 +397,8 @@ public abstract class ExtractionTest extends UnitTest {
                     getEncoders(datResource), super.answerFileClassRef, getLogbackLoggerName());
         }
 
-        try (InputStream doc = new ResourceReader().getResourceAsStream(datResource)) {
-            byte[] data = IOUtils.toByteArray(doc);
-            IBaseDataObject payload = DataObjectFactory.getInstance(data, datResource, getInitialForm(datResource));
-
-            setupPayload(payload, controlDoc);
+        try {
+            IBaseDataObject payload = createPayload(datResource, controlDoc);
             processPreHook(payload, controlDoc);
 
             List<IBaseDataObject> attachments = processHeavyDutyHook(place, payload);
