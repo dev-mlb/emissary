@@ -37,6 +37,16 @@
     <xs:element name="answers" type="ibdo"/>
     <xs:element name="att" type="ibdo"/>
     <xs:element name="extract" type="ibdo"/>
+    <xs:element name="log">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="level" type="baseType"/>
+                <xs:element name="message" type="baseType"/>
+                <xs:element name="throwableClassName" type="baseType" minOccurs="0"/>
+                <xs:element name="throwableMessage" type="baseType" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
     <xs:element name="initialForm" type="baseType"/>
     <xs:element name="fileType" type="baseType"/>
     <xs:element name="currentFormSize" type="baseType"/>
@@ -206,6 +216,7 @@
             <xs:element ref="att"/>
             <xs:element ref="extractCount"/>
             <xs:element ref="extract"/>
+            <xs:element ref="log"/>
             <xs:group ref="children"/>
             <xs:element ref="birthOrder"/>
             <xs:element ref="filename"/>
