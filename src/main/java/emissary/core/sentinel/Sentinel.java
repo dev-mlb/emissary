@@ -7,7 +7,7 @@ import emissary.core.NamespaceException;
 import emissary.core.sentinel.protocols.Protocol;
 import emissary.core.sentinel.protocols.ProtocolFactory;
 
-import org.apache.commons.lang3.ThreadUtils;
+import jakarta.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,6 +25,7 @@ public class Sentinel implements Runnable {
     protected static final Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     public static final String DEFAULT_NAMESPACE_NAME = "Sentinel";
+    protected static final int DEFAULT_POLLING_INTERVAL_MINUTES = 5;
 
     // protocols contain an action to perform when the set of rule conditions are met
     protected final Set<Protocol<?>> protocols = new LinkedHashSet<>();
@@ -33,7 +34,11 @@ public class Sentinel implements Runnable {
     protected Configurator config;
 
     // how many minutes to sleep before checking protocols
-    protected long pollingInterval = 5;
+    protected long pollingInterval = DEFAULT_POLLING_INTERVAL_MINUTES;
+
+    // the thread running the polling loop
+    @Nullable
+    protected Thread monitor;
 
     // Loop control
     protected volatile boolean timeToQuit = false;
@@ -48,11 +53,11 @@ public class Sentinel implements Runnable {
     public Sentinel() {
         configure();
         if (this.enabled) {
-            final Thread thread = new Thread(this, DEFAULT_NAMESPACE_NAME);
-            thread.setPriority(Thread.NORM_PRIORITY);
-            thread.setDaemon(true);
+            this.monitor = new Thread(this, DEFAULT_NAMESPACE_NAME);
+            this.monitor.setPriority(Thread.NORM_PRIORITY);
+            this.monitor.setDaemon(true);
             Namespace.bind(DEFAULT_NAMESPACE_NAME, this);
-            thread.start();
+            this.monitor.start();
         } else {
             logger.info("Sentinel is disabled");
         }
@@ -86,10 +91,24 @@ public class Sentinel implements Runnable {
     /**
      * Safely stop the monitoring Thread
      */
+    // Interrupting the dedicated monitor thread is supported, and thread identity requires reference equality.
+    @SuppressWarnings({"Interruption", "ReferenceEquality"})
     public void quit() {
         logger.info("Stopping Sentinel...");
         this.timeToQuit = true;
-        ThreadUtils.findThreadsByName(DEFAULT_NAMESPACE_NAME).forEach(Thread::interrupt);
+        Thread worker = this.monitor;
+        if (worker == null || worker == Thread.currentThread()) {
+            return;
+        }
+        worker.interrupt();
+        try {
+            worker.join(Duration.ofSeconds(5));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (worker.isAlive()) {
+            logger.warn("Sentinel did not stop within the shutdown grace period");
+        }
     }
 
     /**
@@ -148,7 +167,14 @@ public class Sentinel implements Runnable {
     protected void init() {
         this.enabled = config.findBooleanEntry("ENABLED", false);
         if (this.enabled) {
-            this.pollingInterval = this.config.findIntEntry("POLLING_INTERVAL_MINUTES", 5);
+            int configuredInterval = this.config.findIntEntry("POLLING_INTERVAL_MINUTES", DEFAULT_POLLING_INTERVAL_MINUTES);
+            if (configuredInterval <= 0) {
+                logger.warn("Invalid POLLING_INTERVAL_MINUTES [{}], using default of {} minutes", configuredInterval,
+                        DEFAULT_POLLING_INTERVAL_MINUTES);
+                this.pollingInterval = DEFAULT_POLLING_INTERVAL_MINUTES;
+            } else {
+                this.pollingInterval = configuredInterval;
+            }
 
             logger.trace("Sentinel protocols initializing...");
             for (String protocolConfig : this.config.findEntries("PROTOCOL")) {
