@@ -31,3 +31,12 @@ Only active agents are evaluated. Idle threads count as available capacity.
 - The current pool includes active and idle threads.
 - If threads are lost the pool shrinks, so a 100% threshold remains reachable.
 - A threshold of `0.75` means three stuck agents out of four current threads is enough to fire.
+
+## Migrating from older Sentinel
+
+Most users need no changes. Existing protocol files and built-in actions keep the same configuration keys.
+
+If you built custom extensions, review these changes.
+
+- Custom actions now receive a `SentinelEvent` with the affected agents, matched rule names, and detection time.
+- The old `Tracker` type is gone. Use `AgentTracker`.
