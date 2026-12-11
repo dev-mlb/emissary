@@ -23,15 +23,15 @@
     <xs:element name="setup">
         <xs:complexType>
             <xs:choice minOccurs="0" maxOccurs="unbounded">
+                <xs:group ref="ibdoElements"/>
                 <xs:element ref="initialForm"/>
-                <xs:element ref="classification"/>
-                <xs:element ref="fontEncoding"/>
-                <xs:element ref="fileType"/>
-                <xs:element ref="meta"/>
                 <xs:element ref="altView"/>
                 <xs:element ref="inputAlternateView"/>
                 <xs:element ref="badAlternateView"/>
             </xs:choice>
+            <xs:attribute name="index" type="xs:int" />
+            <xs:attribute ref="os-release"/>
+            <xs:attribute ref="os-version"/>
         </xs:complexType>
     </xs:element>
     <xs:element name="answers" type="ibdo"/>
@@ -186,8 +186,8 @@
         <xs:attribute ref="xml:space"/>
         <xs:attribute ref="encoding"/>
     </xs:complexType>
-    <xs:complexType name="ibdo">
-        <xs:choice minOccurs="0" maxOccurs="unbounded">
+    <xs:group name="ibdoElements">
+        <xs:choice>
             <xs:element ref="currentForm"/>
             <xs:element ref="currentFormSize"/>
             <xs:element ref="fileType"/>
@@ -220,6 +220,11 @@
             <xs:element ref="processingError"/>
             <xs:element ref="transactionId"/>
             <xs:element ref="workBundleId"/>
+        </xs:choice>
+    </xs:group>
+    <xs:complexType name="ibdo">
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <xs:group ref="ibdoElements"/>
         </xs:choice>
         <xs:attribute name="index" type="xs:int" />
         <xs:attribute ref="os-release"/>
