@@ -14,7 +14,7 @@ A stuck agent can hold a worker thread and slow or stop processing. Sentinel tur
 4. It runs the configured rules.
 5. When every rule matches, it triggers the configured action.
 
-Only active agents are evaluated. Idle threads count as available capacity.
+Only active agents are evaluated. Idle threads count as available capacity. An agent that briefly disappears from the namespace keeps its timer for one grace poll before its tracker is dropped.
 
 ## Threshold guidance
 

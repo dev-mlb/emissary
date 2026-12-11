@@ -117,6 +117,61 @@ class ProtocolTest extends UnitTest {
     }
 
     @Test
+    void prunesTrackersForVanishedAgents() throws Exception {
+        AgentProtocol protocol = new AgentProtocol();
+        protocol.action = action;
+        protocol.rules.put("RULE", rule1);
+
+        AgentTracker stale = tracker("MobileAgent-99", "Agent-9999-testing.txt", "http://host.domain.com:8001/thePlace", 5);
+        protocol.trackers.put("MobileAgent-99", stale);
+
+        Sentinel sentinel = mock(Sentinel.class);
+        when(sentinel.getPollingInterval()).thenReturn(5L);
+
+        try (MockedStatic<Namespace> namespace = Mockito.mockStatic(Namespace.class);
+                MockedStatic<Sentinel> sentinelStatic = Mockito.mockStatic(Sentinel.class)) {
+            namespace.when(Namespace::keySet).thenReturn(Set.of());
+            sentinelStatic.when(Sentinel::lookup).thenReturn(sentinel);
+            protocol.run();
+            assertTrue(protocol.trackers.containsKey("MobileAgent-99"));
+            protocol.run();
+        }
+
+        assertTrue(protocol.trackers.isEmpty());
+    }
+
+    @Test
+    void continuesWhenAnAgentDisappears() throws Exception {
+        AgentProtocol protocol = new AgentProtocol();
+        protocol.action = action;
+        protocol.rules.put("RULE", rule1);
+
+        protocol.trackers.put("MobileAgent-02", new AgentTracker("MobileAgent-02"));
+
+        IMobileAgent agent = mock(IMobileAgent.class);
+        when(agent.getName()).thenReturn("MobileAgent-01");
+        when(agent.isInUse()).thenReturn(false);
+
+        Sentinel sentinel = mock(Sentinel.class);
+        when(sentinel.getPollingInterval()).thenReturn(5L);
+
+        try (MockedStatic<Namespace> namespace = Mockito.mockStatic(Namespace.class);
+                MockedStatic<Sentinel> sentinelStatic = Mockito.mockStatic(Sentinel.class)) {
+            namespace.when(Namespace::keySet).thenReturn(Set.of("MobileAgent-01", "MobileAgent-02"));
+            namespace.when(() -> Namespace.lookup("MobileAgent-01")).thenReturn(agent);
+            namespace.when(() -> Namespace.lookup("MobileAgent-02")).thenThrow(new NamespaceException("gone"));
+            sentinelStatic.when(Sentinel::lookup).thenReturn(sentinel);
+            protocol.run();
+            assertTrue(protocol.trackers.containsKey("MobileAgent-01"));
+            assertTrue(protocol.trackers.containsKey("MobileAgent-02"));
+            protocol.run();
+        }
+
+        assertTrue(protocol.trackers.containsKey("MobileAgent-01"));
+        assertFalse(protocol.trackers.containsKey("MobileAgent-02"));
+    }
+
+    @Test
     void noMatchWhenPoolSizeIsZero() {
         AgentProtocol protocol = new AgentProtocol();
         protocol.action = action;

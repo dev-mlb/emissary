@@ -18,9 +18,12 @@ import emissary.pool.MobileAgentFactory;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,8 +36,14 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class AgentProtocol extends Protocol<AgentTracker> {
 
+    // how many consecutive polls an agent may be absent before its tracker is discarded
+    protected static final int MISSING_AGENT_GRACE_POLLS = 1;
+
     // key: agent name, value: how long Sentinel has observed the mobile agent
     protected final Map<String, AgentTracker> trackers = new ConcurrentHashMap<>();
+
+    // key: agent name, value: number of consecutive polls the agent has been missing from the namespace
+    protected final Map<String, Integer> missingPolls = new ConcurrentHashMap<>();
 
     public AgentProtocol() {}
 
@@ -92,14 +101,44 @@ public class AgentProtocol extends Protocol<AgentTracker> {
     @Override
     public void run() throws IOException {
         try {
+            final long pollingInterval = Sentinel.lookup().getPollingInterval();
             List<String> agentKeys = Namespace.keySet().stream()
                     .filter(k -> k.startsWith(MobileAgentFactory.AGENT_NAME))
                     .sorted()
                     .toList();
+            Set<String> currentAgents = new HashSet<>(agentKeys);
             for (String agentKey : agentKeys) {
-                updateTracker(agentKey);
+                try {
+                    updateTracker(agentKey, pollingInterval);
+                } catch (NamespaceException e) {
+                    currentAgents.remove(agentKey);
+                    logger.debug("Agent [{}] disappeared before it could be inspected", agentKey, e);
+                }
             }
-            runRules(trackers);
+            trackers.keySet().removeIf(agentName -> {
+                if (currentAgents.contains(agentName)) {
+                    missingPolls.remove(agentName);
+                    return false;
+                }
+                int missed = missingPolls.merge(agentName, 1, Integer::sum);
+                if (missed > MISSING_AGENT_GRACE_POLLS) {
+                    missingPolls.remove(agentName);
+                    logger.debug("Removing tracker for agent [{}] after {} missed poll(s)", agentName, missed);
+                    return true;
+                }
+                logger.debug("Agent [{}] missing for {} poll(s), keeping tracker until grace expires", agentName, missed);
+                return false;
+            });
+            // Only evaluate agents that are still present this poll; trackers within the grace window keep their timers for
+            // when the agent reappears, but a missing agent is not actively processing and must not trigger a rule.
+            Map<String, AgentTracker> observed = new HashMap<>();
+            for (String agentName : currentAgents) {
+                AgentTracker tracker = trackers.get(agentName);
+                if (tracker != null) {
+                    observed.put(agentName, tracker);
+                }
+            }
+            runRules(observed);
         } catch (NamespaceException e) {
             throw new IOException("There was an issue running protocol", e);
         }
@@ -112,6 +151,17 @@ public class AgentProtocol extends Protocol<AgentTracker> {
      * @throws NamespaceException if there is a problem looking up resources in the {@link Namespace}
      */
     protected void updateTracker(final String agentKey) throws NamespaceException {
+        updateTracker(agentKey, Sentinel.lookup().getPollingInterval());
+    }
+
+    /**
+     * Checks to see if the mobile agent is processing the same data since the last polling event
+     *
+     * @param agentKey the agent key, i.e. MobileAgent-01
+     * @param pollingInterval the configured polling interval, in minutes
+     * @throws NamespaceException if there is a problem looking up resources in the {@link Namespace}
+     */
+    protected void updateTracker(final String agentKey, final long pollingInterval) throws NamespaceException {
         logger.trace("Searching for agent [{}]", agentKey);
         IMobileAgent mobileAgent = (IMobileAgent) Namespace.lookup(agentKey);
         AgentTracker trackedAgent = trackers.computeIfAbsent(mobileAgent.getName(), AgentTracker::new);
@@ -123,7 +173,7 @@ public class AgentProtocol extends Protocol<AgentTracker> {
                 trackedAgent.setShortName(mobileAgent.getShortName());
                 trackedAgent.setDirectoryEntryKey(mobileAgent.getLastPlaceProcessed());
             }
-            trackedAgent.incrementTimer(Sentinel.lookup().getPollingInterval());
+            trackedAgent.incrementTimer(pollingInterval);
             logger.trace("Agent acquired {}", trackedAgent);
         } else {
             trackedAgent.clear();
