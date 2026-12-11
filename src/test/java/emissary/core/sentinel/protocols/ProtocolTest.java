@@ -9,6 +9,7 @@ import emissary.core.sentinel.Sentinel;
 import emissary.core.sentinel.protocols.actions.Action;
 import emissary.core.sentinel.protocols.actions.Exit;
 import emissary.core.sentinel.protocols.actions.Notify;
+import emissary.core.sentinel.protocols.rules.AgentRule;
 import emissary.core.sentinel.protocols.rules.AllMaxTime;
 import emissary.core.sentinel.protocols.rules.AnyMaxTime;
 import emissary.core.sentinel.protocols.rules.Rule;
@@ -29,6 +30,7 @@ import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -223,26 +225,6 @@ class ProtocolTest extends UnitTest {
     }
 
     @Test
-    void rejectsTerminatingActionUnlessAllowed() {
-        Configurator config = new ServiceConfigGuide();
-        config.addEntry("ACTION", Exit.class.getName());
-
-        AgentProtocol protocol = new AgentProtocol();
-        protocol.configure(config);
-
-        assertEquals(Notify.class, protocol.action.getClass());
-
-        Configurator allowed = new ServiceConfigGuide();
-        allowed.addEntry("ACTION", Exit.class.getName());
-        allowed.addEntry("ALLOW_TERMINATING_ACTIONS", "true");
-
-        AgentProtocol allowedProtocol = new AgentProtocol();
-        allowedProtocol.configure(allowed);
-
-        assertEquals(Exit.class, allowedProtocol.action.getClass());
-    }
-
-    @Test
     void initRejectsMissingPlaceMatcher() {
         Configurator config = new ServiceConfigGuide();
         config.addEntry("ENABLED", "true");
@@ -273,6 +255,101 @@ class ProtocolTest extends UnitTest {
             protocol.configure(config);
             assertEquals(Notify.class, protocol.action.getClass());
             assertEquals(AllMaxTime.class, protocol.rules.get("LONG_RUNNING").getClass());
+        }
+    }
+
+    @Test
+    void reconfigureReplacesRules() {
+        DirectoryPlace dir = mock(DirectoryPlace.class);
+        when(dir.getEntries()).thenReturn(
+                List.of(new DirectoryEntry("UNKNOWN.FOOPLACE.ID.http://host.domain.com:8001/thePlace", "This is a place", 10, 90)));
+        try (MockedStatic<Namespace> namespace = Mockito.mockStatic(Namespace.class)) {
+            namespace.when(() -> Namespace.lookup(DirectoryPlace.class)).thenReturn(Set.of(dir));
+
+            Configurator first = new ServiceConfigGuide();
+            first.addEntry("ENABLED", "true");
+            first.addEntry("RULE_ID", "FIRST");
+            first.addEntry("FIRST_PLACE_MATCHER", ".*");
+
+            AgentProtocol protocol = new AgentProtocol();
+            protocol.configure(first);
+            assertEquals(Set.of("FIRST"), protocol.rules.keySet());
+
+            Configurator second = new ServiceConfigGuide();
+            second.addEntry("ENABLED", "true");
+            second.addEntry("RULE_ID", "SECOND");
+            second.addEntry("SECOND_PLACE_MATCHER", ".*");
+
+            protocol.configure(second);
+            assertEquals(Set.of("SECOND"), protocol.rules.keySet());
+        }
+    }
+
+    @Test
+    void rejectsTerminatingActionUnlessAllowed() {
+        Configurator config = new ServiceConfigGuide();
+        config.addEntry("ACTION", Exit.class.getName());
+
+        AgentProtocol protocol = new AgentProtocol();
+        protocol.configure(config);
+
+        assertEquals(Notify.class, protocol.action.getClass());
+
+        Configurator allowed = new ServiceConfigGuide();
+        allowed.addEntry("ACTION", Exit.class.getName());
+        allowed.addEntry("ALLOW_TERMINATING_ACTIONS", "true");
+
+        AgentProtocol allowedProtocol = new AgentProtocol();
+        allowedProtocol.configure(allowed);
+
+        assertEquals(Exit.class, allowedProtocol.action.getClass());
+    }
+
+    @Test
+    void ignoresDuplicateRuleIds() {
+        Configurator config = new ServiceConfigGuide();
+        config.addEntry("ENABLED", "true");
+        config.addEntry("RULE_ID", "LONG_RUNNING");
+        config.addEntry("RULE_ID", "LONG_RUNNING");
+        config.addEntry("LONG_RUNNING_PLACE_MATCHER", ".*");
+        config.addEntry("LONG_RUNNING_PLACE_THRESHOLD", "1.0");
+        config.addEntry("LONG_RUNNING_TIME_LIMIT_MINUTES", "60");
+
+        DirectoryPlace dir = mock(DirectoryPlace.class);
+        when(dir.getEntries()).thenReturn(
+                List.of(new DirectoryEntry("UNKNOWN.FOOPLACE.ID.http://host.domain.com:8001/thePlace", "This is a place", 10, 90)));
+        try (MockedStatic<Namespace> namespace = Mockito.mockStatic(Namespace.class)) {
+            namespace.when(() -> Namespace.lookup(DirectoryPlace.class)).thenReturn(Set.of(dir));
+
+            AgentProtocol protocol = new AgentProtocol();
+            protocol.configure(config);
+
+            assertEquals(1, protocol.rules.size());
+            assertEquals(AllMaxTime.class, protocol.rules.get("LONG_RUNNING").getClass());
+        }
+    }
+
+    @Test
+    void createsRuleWithLegacyStringConstructor() throws Exception {
+        DirectoryPlace dir = mock(DirectoryPlace.class);
+        when(dir.getEntries()).thenReturn(
+                List.of(new DirectoryEntry("UNKNOWN.FOOPLACE.ID.http://host.domain.com:8001/thePlace", "This is a place", 10, 90)));
+        try (MockedStatic<Namespace> namespace = Mockito.mockStatic(Namespace.class)) {
+            namespace.when(() -> Namespace.lookup(DirectoryPlace.class)).thenReturn(Set.of(dir));
+
+            Rule<AgentTracker> rule = protocol.getRule(
+                    new ProtocolConfig.RuleConfig("CUSTOM", StringOnlyRule.class.getName(), "thePlace", 5L, 0.5));
+
+            assertTrue(rule instanceof StringOnlyRule);
+        }
+    }
+
+    @Test
+    void validateWithoutDirectoryPlace() {
+        try (MockedStatic<Namespace> namespace = Mockito.mockStatic(Namespace.class)) {
+            namespace.when(() -> Namespace.lookup(DirectoryPlace.class)).thenReturn(Set.of());
+
+            assertThrows(IllegalStateException.class, () -> protocol.validate("thePlace"));
         }
     }
 
@@ -491,5 +568,17 @@ class ProtocolTest extends UnitTest {
         tracker.incrementTimer(0);
         tracker.incrementTimer(minutes);
         return tracker;
+    }
+
+    public static class StringOnlyRule extends AgentRule {
+
+        public StringOnlyRule(String name, String place, String timeLimit, String threshold) {
+            super(name, place, timeLimit, threshold);
+        }
+
+        @Override
+        protected boolean overTimeLimit(Collection<AgentTracker> agentTrackers) {
+            return true;
+        }
     }
 }
