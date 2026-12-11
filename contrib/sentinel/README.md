@@ -14,7 +14,15 @@ A stuck agent can hold a worker thread and slow or stop processing. Sentinel tur
 4. It runs the configured rules.
 5. When every rule matches, it triggers the configured action.
 
-Only active agents are evaluated. Idle threads count as available capacity. An agent that briefly disappears from the namespace keeps its timer for one grace poll before its tracker is dropped.
+Only active agents are evaluated. Idle threads count as available capacity.
+
+## Safety
+
+- Sentinel is disabled by default.
+- Destructive actions require explicit approval.
+- The terminating actions are Exit, Kill, and Stop.
+- Without `ALLOW_TERMINATING_ACTIONS = true` Sentinel uses Notify instead.
+- An agent that disappears gets one grace poll before its tracker is dropped. This avoids resetting timers during a short namespace gap.
 
 ## Threshold guidance
 

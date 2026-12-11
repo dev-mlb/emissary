@@ -7,6 +7,7 @@ import emissary.core.Namespace;
 import emissary.core.NamespaceException;
 import emissary.core.sentinel.Sentinel;
 import emissary.core.sentinel.protocols.actions.Action;
+import emissary.core.sentinel.protocols.actions.Exit;
 import emissary.core.sentinel.protocols.actions.Notify;
 import emissary.core.sentinel.protocols.rules.AllMaxTime;
 import emissary.core.sentinel.protocols.rules.AnyMaxTime;
@@ -215,6 +216,26 @@ class ProtocolTest extends UnitTest {
         protocol.runRules(agentTrackers);
 
         assertEquals(List.of("MobileAgent-01", "MobileAgent-02"), captured);
+    }
+
+    @Test
+    void rejectsTerminatingActionUnlessAllowed() {
+        Configurator config = new ServiceConfigGuide();
+        config.addEntry("ACTION", Exit.class.getName());
+
+        AgentProtocol protocol = new AgentProtocol();
+        protocol.configure(config);
+
+        assertEquals(Notify.class, protocol.action.getClass());
+
+        Configurator allowed = new ServiceConfigGuide();
+        allowed.addEntry("ACTION", Exit.class.getName());
+        allowed.addEntry("ALLOW_TERMINATING_ACTIONS", "true");
+
+        AgentProtocol allowedProtocol = new AgentProtocol();
+        allowedProtocol.configure(allowed);
+
+        assertEquals(Exit.class, allowedProtocol.action.getClass());
     }
 
     @Test
