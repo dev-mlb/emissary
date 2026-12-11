@@ -9,6 +9,12 @@ import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
+/**
+ * @deprecated Answer generation is being consolidated into {@link AnswerGenerator}; use it directly via
+ *             {@link ExtractionTest#createAnswerGenerator()}. This type is retained for backwards compatibility and
+ *             will be removed in a future major release.
+ */
+@Deprecated
 public class RegressionTestAnswerGenerator extends AnswerGenerator {
 
     @Override
