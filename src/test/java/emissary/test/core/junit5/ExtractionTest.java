@@ -567,9 +567,14 @@ public abstract class ExtractionTest extends UnitTest {
             checkAnswersLenient(Optional.ofNullable(parent).orElse(root), payload, attachments, tname);
         }
 
-        // Log event verification is mode-independent and only active when a logger was configured
+        // Verify log events only when a logger was configured. Lenient tests additionally require the
+        // answer document to declare expected events, preserving the historical behavior of ignoring
+        // captured logs for lenient tests that did not ask for them.
         if (getLogbackLoggerName() != null) {
-            assertIterableEquals(SimplifiedLogEvent.fromXml(parent != null ? parent : root), actualSimplifiedLogEvents);
+            List<SimplifiedLogEvent> expectedLogEvents = SimplifiedLogEvent.fromXml(parent != null ? parent : root);
+            if (isStrict() || !expectedLogEvents.isEmpty()) {
+                assertIterableEquals(expectedLogEvents, actualSimplifiedLogEvents);
+            }
         }
     }
 
