@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<result>
+  <setup>
+    <classification xml:space="preserve">UNCLASSIFIED</classification>
+    <currentForm xml:space="preserve">TEST</currentForm>
+    <filename xml:space="preserve">emissary/transform/StrictCoveragePlaceTest/sample.dat</filename>
+    <shortName xml:space="preserve">sample.dat</shortName>
+  </setup>
+  <answers>
+    <data xml:space="preserve" length="20">sample payload data
+</data>
+    <classification xml:space="preserve">UNCLASSIFIED</classification>
+    <currentForm xml:space="preserve">COVERED</currentForm>
+    <filename xml:space="preserve">emissary/transform/StrictCoveragePlaceTest/sample.dat</filename>
+    <shortName xml:space="preserve">sample.dat</shortName>
+    <view>
+      <name xml:space="preserve">COVERED_VIEW</name>
+      <value xml:space="preserve" length="19">alternate-view-data</value>
+    </view>
+    <numAttachments>1</numAttachments>
+    <extractCount>1</extractCount>
+    <extract index="1">
+      <data xml:space="preserve" length="21">extracted-record-data</data>
+      <currentForm xml:space="preserve">EXTRACTED</currentForm>
+      <filename xml:space="preserve">extracted.dat</filename>
+      <shortName xml:space="preserve">extracted.dat</shortName>
+      <meta>
+        <name xml:space="preserve">FILETYPE</name>
+        <value xml:space="preserve">EXTRACTED</value>
+      </meta>
+    </extract>
+    <att index="1">
+      <data xml:space="preserve" length="15">attachment-data</data>
+      <currentForm xml:space="preserve">ATTACHMENT</currentForm>
+      <filename xml:space="preserve">attachment.dat</filename>
+      <shortName xml:space="preserve">attachment.dat</shortName>
+      <meta>
+        <name xml:space="preserve">FILETYPE</name>
+        <value xml:space="preserve">ATTACHMENT</value>
+      </meta>
+    </att>
+    <log>
+      <level xml:space="preserve">INFO</level>
+      <message xml:space="preserve">strict coverage event</message>
+    </log>
+  </answers>
+</result>
