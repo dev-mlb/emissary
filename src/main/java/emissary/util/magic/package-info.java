@@ -120,13 +120,14 @@
  * <tr>
  * <td>Regular expressions ({@code regex})</td>
  * <td>Searches lines using patterns</td>
- * <td><b>Rejected</b></td>
+ * <td>Yes, using the linear-time RE2/J engine; {@code N} is bounded and defaults to 4 KiB</td>
  * <td>{@code regex/c =^[\ \t]{0,10}say\ ['"]}</td>
  * </tr>
  * <tr>
  * <td>Text modifiers (case-insensitivity, whitespace rules)</td>
  * <td>Yes</td>
- * <td>Yes for {@code c}, {@code w}, and {@code W}; {@code t} and {@code b} are accepted and ignored</td>
+ * <td>Yes for {@code c}, {@code w}, and {@code W}; regex {@code s} and {@code m} are honored; {@code t} and {@code b}
+ * are accepted and ignored</td>
  * <td>{@code string/W}, {@code string/cW}</td>
  * </tr>
  * <tr>
@@ -243,16 +244,17 @@
  *   0   belong&amp;0xffffff00        0xffd8ff00      JPEG image data          - uses bit masks for checks
  *   &gt;0   byte&amp;0x1F                0x07            \b, LZMA compressed      - checks masked nibble values
  *   0   search/256  =self             Embedded marker         - bounded text search
+ *   0   regex      ^#!.*python        Python script            - linear-time regular expression
  *
  * Skipped when error handling is enabled:
  *   0   ubelong  &amp;0x000f0000     0x000e0000      Mach-O universal binary    - unsigned numbers
- *   0   regex   ^#!.*python    Python script               - regular expressions
  *   0   lequad  x                       Little-endian 64-bit        - large 8-byte numbers
  *
- * Parsed with minor behavioral differences:
+ * Notes:
  *   &gt;(0x3c.l)  lelong  x   \b resource fork           - indirect position: rule is dropped entirely
  *   &gt;&amp;4        beshort x   \b, next header            - relative marker ignored: checked at absolute position 4
- *   0  string/W  ABCDEF   whitespace tolerant match   - supported: pattern blanks match a run of blanks
+ *   0  regex/s   a.b   dot-all match   - regex "s" is DOTALL here, not libmagic's match-start anchoring
+ *   0  regex/m   ^foo  line anchor     - regex "^"/"$" match window boundaries unless /m is given
  * </pre>
  */
 package emissary.util.magic;

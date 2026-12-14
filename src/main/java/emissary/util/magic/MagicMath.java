@@ -100,6 +100,76 @@ public class MagicMath {
     }
 
     /**
+     * Decodes the magic-file level escape sequences in a regular expression pattern while preserving regular expression
+     * escapes such as {@code \.}, {@code \s}, or {@code \[}.
+     *
+     * <p>
+     * Magic files escape a literal backslash as {@code \\} and an anchor caret as {@code \^}; both need to be reduced to
+     * their single-character form before the pattern is handed to the regex engine. Whitespace escapes are decoded, and any
+     * other {@code \X} sequence is left untouched so the regex engine can interpret it.
+     * </p>
+     *
+     * @param s the raw pattern text as it appeared in the magic file
+     * @return the pattern text ready to be compiled
+     */
+    public static String parseEscapedRegexString(String s) {
+        StringBuilder out = new StringBuilder(s.length());
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i++);
+            if (c != ESCAPE) {
+                out.append(c);
+                continue;
+            }
+            if (i >= s.length()) {
+                out.append(' ');
+                break;
+            }
+            char next = s.charAt(i);
+            switch (next) {
+                case ESCAPE -> {
+                    out.append(ESCAPE);
+                    i++;
+                }
+                case '^' -> {
+                    out.append('^');
+                    i++;
+                }
+                case ' ' -> {
+                    out.append(' ');
+                    i++;
+                }
+                case 't' -> {
+                    out.append('\t');
+                    i++;
+                }
+                case 'n' -> {
+                    out.append('\n');
+                    i++;
+                }
+                case 'r' -> {
+                    out.append('\r');
+                    i++;
+                }
+                default -> {
+                    if (Character.isDigit(next)) {
+                        int start = i;
+                        int end = Math.min(s.length(), start + 3);
+                        while (i < end && Character.isDigit(s.charAt(i))) {
+                            i++;
+                        }
+                        out.append((char) new BigInteger(s.substring(start, i), 8).intValue());
+                    } else {
+                        out.append(ESCAPE).append(next);
+                        i++;
+                    }
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    /**
      * Checks if a character right after a backslash matches a known literal escape value. Returns -1 if it's not a
      * recognized special code.
      */

@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * </p>
  * <ul>
  * <li>{@code c} - ASCII case-insensitive comparison</li>
+ * <li>{@code s} - regex dot-all (the {@code .} metacharacter matches newlines)</li>
+ * <li>{@code m} - regex multiline ({@code ^} and {@code $} match at line boundaries)</li>
  * <li>{@code w} - each blank in the pattern is optional</li>
  * <li>{@code W} - whitespace in the pattern matches a run of one or more whitespace bytes</li>
  * <li>{@code t} - text file test (accepted, no-op)</li>
@@ -33,10 +35,12 @@ final class TextFlags {
 
     static final int NONE = 0;
     static final int CASE_INSENSITIVE = 1;
-    static final int OPTIONAL_WHITESPACE = 1 << 1;
-    static final int COMPACT_WHITESPACE = 1 << 2;
-    static final int TEXT = 1 << 3;
-    static final int BINARY = 1 << 4;
+    static final int DOTALL = 1 << 1;
+    static final int MULTILINE = 1 << 2;
+    static final int OPTIONAL_WHITESPACE = 1 << 3;
+    static final int COMPACT_WHITESPACE = 1 << 4;
+    static final int TEXT = 1 << 5;
+    static final int BINARY = 1 << 6;
 
     private static final Set<Character> UNKNOWN_LOGGED = ConcurrentHashMap.newKeySet();
 
@@ -55,6 +59,8 @@ final class TextFlags {
                     // readability separator
                 }
                 case 'c' -> flags |= CASE_INSENSITIVE;
+                case 's' -> flags |= DOTALL;
+                case 'm' -> flags |= MULTILINE;
                 case 'w' -> flags |= OPTIONAL_WHITESPACE;
                 case 'W' -> flags |= COMPACT_WHITESPACE;
                 case 't' -> flags |= TEXT;
@@ -78,6 +84,12 @@ final class TextFlags {
         StringBuilder sb = new StringBuilder();
         if (has(flags, CASE_INSENSITIVE)) {
             sb.append('c');
+        }
+        if (has(flags, DOTALL)) {
+            sb.append('s');
+        }
+        if (has(flags, MULTILINE)) {
+            sb.append('m');
         }
         if (has(flags, OPTIONAL_WHITESPACE)) {
             sb.append('w');

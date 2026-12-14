@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
 import java.util.Locale;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -93,12 +94,10 @@ class MagicNumberFactoryTest extends UnitTest {
     }
 
     @Test
-    void testRegex() {
-        ParseException e = assertThrows(ParseException.class,
-                () -> MagicNumberFactory.buildMagicNumber("0 regex x FOO"),
-                "regex type should be rejected");
-        assertTrue(e.getMessage().contains(MagicNumberFactory.UNSUPPORTED_DATATYPE_MSG_REGEX),
-                "regex must be recognized as a skippable regex-type failure, but got: " + e.getMessage());
+    void testRegex() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 regex =^#include FOO");
+        assertTrue(m.test("#include <stdio.h>\nint main(){}".getBytes(UTF_8)), "anchored regex should match");
+        assertFalse(m.test("// #include <stdio.h>".getBytes(UTF_8)), "anchored regex should not match mid-line");
     }
 
     @ParameterizedTest
@@ -228,11 +227,63 @@ class MagicNumberFactoryTest extends UnitTest {
     }
 
     @Test
+    void testRegexDotall() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 regex/64/s =a.b FOO");
+        assertTrue(m.test("a\nb".getBytes(UTF_8)), "regex/s should let '.' match a newline");
+        assertFalse(MagicNumberFactory.buildMagicNumber("0 regex/64 =a.b FOO").test("a\nb".getBytes(UTF_8)),
+                "regex without /s should not let '.' match a newline");
+    }
+
+    @Test
+    void testRegexMultiline() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 regex/64/m =^foo FOO");
+        assertTrue(m.test("bar\nfoo".getBytes(UTF_8)), "regex/m should let '^' match at a line boundary");
+    }
+
+    @Test
+    void testRegexCaseInsensitive() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 regex/64/c =^#include FOO");
+        assertTrue(m.test("#INCLUDE <stdio.h>".getBytes(UTF_8)), "regex/c should be case insensitive");
+    }
+
+    @Test
+    void testRegexCanReplaceLongRepeatedLiteral() throws ParseException {
+        String literalConfig = "0 string " + "\\0".repeat(27) + "\\1\\0 old timezone data\n";
+        String regexConfig = "0 regex/29 ^\\x00{27}\\x01\\x00 old timezone data\n";
+
+        byte[] data = new byte[29];
+        data[27] = 1;
+        data[28] = 0;
+
+        List<MagicNumber> literalRules = MagicNumberFactory.buildMagicNumberList(literalConfig.getBytes(UTF_8), null, null);
+        List<MagicNumber> regexRules = MagicNumberFactory.buildMagicNumberList(regexConfig.getBytes(UTF_8), null, null);
+        assertEquals(1, literalRules.size());
+        assertEquals(1, regexRules.size());
+
+        String expected = literalRules.get(0).describe(data);
+        assertEquals("old timezone data", expected);
+        assertEquals(expected, regexRules.get(0).describe(data),
+                "an anchored regex with a {27} quantifier should identify the same data as the long literal");
+
+        byte[] nearMiss = data.clone();
+        nearMiss[26] = 9;
+        assertTrue(regexRules.get(0).describe(nearMiss) == null, "the anchored regex should not match a near miss");
+    }
+
+    @Test
+    void testInvalidRegexIsRejected() {
+        assertThrows(ParseException.class, () -> MagicNumberFactory.buildMagicNumber("0 regex =[ FOO"),
+                "an invalid regex must be rejected");
+    }
+
+    @Test
     void testToStringRoundTripForStringFlags() throws ParseException {
         for (String line : new String[] {
                 "0 string/cW BATCH some description",
                 "0 string/w A some description",
-                "0 search/4096/cwt =needle some description"}) {
+                "0 search/4096/cwt =needle some description",
+                "0 regex/64/c =^#include some description",
+                "0 regex =^foo some description"}) {
             MagicNumber parsed = MagicNumberFactory.buildMagicNumber(line);
             MagicNumber reparsed = MagicNumberFactory.buildMagicNumber(parsed.toString());
             assertEquals(parsed.toString(), reparsed.toString(), "text flags must survive a toString round trip");

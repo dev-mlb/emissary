@@ -2,6 +2,7 @@ package emissary.util.magic;
 
 import emissary.core.EmissaryRuntimeException;
 
+import com.google.re2j.Pattern;
 import jakarta.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,14 +34,14 @@ public class MagicNumberFactory {
     public static final String ENTRY_NOT_NULL_RULE = "Entry cannot be null";
     public static final String ENTRY_4COLUMN_RULE = "Entry must have four tab separated columns";
 
-    public static final String UNSUPPORTED_DATATYPE_MSG_SEARCH = "Data Type 'search/N' not supported - e.g. search/1";
-    public static final String UNSUPPORTED_DATATYPE_MSG_REGEX = "Data Type 'regex' not supported";
     public static final String UNSUPPORTED_DATATYPE_MSG_UNSIGNED = "Signed Data Types unsupported - e.g. UBELONG";
-    protected static final List<String> IGNORABLE_DATATYPE_MSGS = List.of(UNSUPPORTED_DATATYPE_MSG_UNSIGNED,
-            UNSUPPORTED_DATATYPE_MSG_REGEX, UNSUPPORTED_DATATYPE_MSG_SEARCH);
+    protected static final List<String> IGNORABLE_DATATYPE_MSGS = List.of(UNSUPPORTED_DATATYPE_MSG_UNSIGNED);
 
-    /** Largest window, in bytes, that a search rule may scan. */
+    /** Largest window, in bytes, that a search or regex rule may scan. */
     public static final int MAX_SEARCH_LIMIT = 1024 * 1024;
+
+    /** Bound applied to a regex rule that does not specify one explicitly. */
+    public static final int DEFAULT_REGEX_LIMIT = 4096;
 
     private MagicNumberFactory() {}
 
@@ -269,12 +270,15 @@ public class MagicNumberFactory {
         }
 
         return new MagicNumber(depth, offset, offsetUnary, dataType, dataTypeLength, mask, unaryOperator, value,
-                substitute, columns[3], new MagicNumber.RuleOptions(MagicNumber.MatchMode.FIXED, flags, 0));
+                substitute, columns[3], new MagicNumber.RuleOptions(MagicNumber.MatchMode.FIXED, flags, 0, false, null));
     }
 
     private static MagicNumber.MatchMode resolveMatchMode(String typeSpec) {
         if (typeSpec.startsWith("search")) {
             return MagicNumber.MatchMode.SEARCH;
+        }
+        if (typeSpec.startsWith("regex")) {
+            return MagicNumber.MatchMode.REGEX;
         }
         return MagicNumber.MatchMode.FIXED;
     }
@@ -288,7 +292,7 @@ public class MagicNumberFactory {
     }
 
     /**
-     * Builds a {@code search/N} rule.
+     * Builds a {@code search/N} or {@code regex/N} rule.
      */
     private static MagicNumber buildTextMagicNumber(String[] columns, int depth, int offset, char offsetUnary,
             MagicNumber.MatchMode mode) throws ParseException {
@@ -296,16 +300,50 @@ public class MagicNumberFactory {
             throw new ParseException("Masks are not supported with " + mode.name().toLowerCase(Locale.ROOT) + " rules");
         }
 
-        TextSpec spec = parseTextSpec(columns[1].substring("search".length()), mode);
-        byte[] value = buildSearchValue(columns[2]);
+        String prefix = mode == MagicNumber.MatchMode.SEARCH ? "search" : "regex";
+        TextSpec spec = parseTextSpec(columns[1].substring(prefix.length()), mode);
+
+        byte[] value;
+        Pattern regex = null;
+        if (mode == MagicNumber.MatchMode.SEARCH) {
+            value = buildSearchValue(columns[2]);
+        } else {
+            String pattern = buildRegexPattern(columns[2]);
+            value = pattern.getBytes(MagicNumber.DEFAULT_CHARSET);
+            try {
+                regex = Pattern.compile(pattern, regexFlags(spec.flags));
+            } catch (RuntimeException e) {
+                throw new ParseException("Unsupported or invalid regular expression: " + e.getMessage());
+            }
+        }
+
         return new MagicNumber(depth, offset, offsetUnary, MagicDataType.STRING, value.length, null,
                 MagicNumber.MAGICOPERATOR_DEFAULT, value, false, columns[3],
-                new MagicNumber.RuleOptions(mode, spec.flags, spec.limit));
+                new MagicNumber.RuleOptions(mode, spec.flags, spec.limit, spec.limitSpecified, regex));
     }
 
     private static byte[] buildSearchValue(String column) {
         String subject = stripLeadingRelation(column);
         return MagicMath.parseEscapedString(subject);
+    }
+
+    private static String buildRegexPattern(String column) {
+        String subject = column.startsWith("=") ? column.substring(1) : column;
+        return MagicMath.parseEscapedRegexString(subject);
+    }
+
+    private static int regexFlags(int flags) {
+        int result = 0;
+        if (TextFlags.has(flags, TextFlags.CASE_INSENSITIVE)) {
+            result |= Pattern.CASE_INSENSITIVE;
+        }
+        if (TextFlags.has(flags, TextFlags.DOTALL)) {
+            result |= Pattern.DOTALL;
+        }
+        if (TextFlags.has(flags, TextFlags.MULTILINE)) {
+            result |= Pattern.MULTILINE;
+        }
+        return result;
     }
 
     private static String stripLeadingRelation(String column) {
@@ -353,11 +391,14 @@ public class MagicNumberFactory {
         if (mode == MagicNumber.MatchMode.SEARCH && !limitSpecified) {
             throw new ParseException("search rules require an explicit bound, e.g. search/256");
         }
+        if (!limitSpecified) {
+            limit = DEFAULT_REGEX_LIMIT;
+        }
         if (limit < 0 || limit > MAX_SEARCH_LIMIT) {
-            throw new ParseException("Search bound out of range: " + limit);
+            throw new ParseException("Search/regex bound out of range: " + limit);
         }
         if (limit == 0) {
-            log.debug("search bound is zero, rule will never match");
+            log.debug("search/regex bound is zero, rule will never match");
         }
         return new TextSpec(limit, limitSpecified, flags);
     }
@@ -489,12 +530,6 @@ public class MagicNumberFactory {
 
     private static MagicDataType resolveDataType(String[] columns) throws ParseException {
         String subject = columns[1];
-        if (subject.startsWith("search")) {
-            throw new ParseException(UNSUPPORTED_DATATYPE_MSG_SEARCH);
-        }
-        if (subject.equals("regex")) {
-            throw new ParseException(UNSUPPORTED_DATATYPE_MSG_REGEX);
-        }
         if (subject.charAt(0) == 'u' || subject.charAt(0) == 'U') {
             throw new ParseException(UNSUPPORTED_DATATYPE_MSG_UNSIGNED);
         }

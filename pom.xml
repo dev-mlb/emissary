@@ -89,6 +89,7 @@
     <dep.picocli.version>4.7.7</dep.picocli.version>
     <dep.proto-google-common-protos.version>2.82.0</dep.proto-google-common-protos.version>
     <dep.protobuf.version>4.36.2</dep.protobuf.version>
+    <dep.re2j.version>1.8</dep.re2j.version>
     <dep.resilience4j.version>1.7.1</dep.resilience4j.version>
     <dep.slf4j.version>2.0.20</dep.slf4j.version>
     <dep.spymemcached.version>2.12.3</dep.spymemcached.version>
@@ -257,6 +258,11 @@
         <groupId>com.google.protobuf</groupId>
         <artifactId>protobuf-java</artifactId>
         <version>${dep.protobuf.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.google.re2j</groupId>
+        <artifactId>re2j</artifactId>
+        <version>${dep.re2j.version}</version>
       </dependency>
       <dependency>
         <groupId>com.ibm.icu</groupId>
@@ -477,6 +483,10 @@
     <dependency>
       <groupId>com.google.protobuf</groupId>
       <artifactId>protobuf-java</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.re2j</groupId>
+      <artifactId>re2j</artifactId>
     </dependency>
     <dependency>
       <groupId>commons-codec</groupId>

@@ -1,5 +1,7 @@
 package emissary.util.magic;
 
+import com.google.re2j.Matcher;
+import com.google.re2j.Pattern;
 import jakarta.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -212,7 +214,9 @@ public class MagicNumber {
         /** Read a fixed-size field at a fixed offset. */
         FIXED,
         /** Search a bounded window for a literal string. */
-        SEARCH
+        SEARCH,
+        /** Search a bounded window using a compiled regular expression. */
+        REGEX
     }
 
     /** A matched byte range in the input. */
@@ -222,8 +226,10 @@ public class MagicNumber {
      * Mode-specific parsing and matching state, kept in one object so the constructor does not grow a parameter per
      * feature.
      */
-    record RuleOptions(MatchMode mode, int flags, int searchLimit) {
-        static final RuleOptions DEFAULT = new RuleOptions(MatchMode.FIXED, TextFlags.NONE, 0);
+    record RuleOptions(MatchMode mode, int flags, int searchLimit, boolean searchLimitSpecified,
+            @Nullable Pattern regex) {
+
+        static final RuleOptions DEFAULT = new RuleOptions(MatchMode.FIXED, TextFlags.NONE, 0, false, null);
     }
 
     public boolean isSubstitute() {
@@ -422,6 +428,7 @@ public class MagicNumber {
         return switch (options.mode()) {
             case FIXED -> matchFixed(data);
             case SEARCH -> matchSearch(data, offset);
+            case REGEX -> matchRegex(data, offset);
         };
     }
 
@@ -504,6 +511,24 @@ public class MagicNumber {
             }
         }
         return null;
+    }
+
+    @Nullable
+    private MagicMatch matchRegex(byte[] data, int effectiveOffset) {
+        Pattern regex = options.regex();
+        if (regex == null || options.searchLimit() <= 0 || effectiveOffset > data.length) {
+            return null;
+        }
+        int end = Math.min(data.length, effectiveOffset + options.searchLimit());
+        if (end <= effectiveOffset) {
+            return null;
+        }
+        String slice = new String(data, effectiveOffset, end - effectiveOffset, DEFAULT_CHARSET);
+        Matcher matcher = regex.matcher(slice);
+        if (!matcher.find()) {
+            return null;
+        }
+        return new MagicMatch(effectiveOffset + matcher.start(), effectiveOffset + matcher.end());
     }
 
     /**
@@ -665,10 +690,17 @@ public class MagicNumber {
                 sb.append(options.searchLimit());
                 appendFlags(sb);
             }
+            case REGEX -> {
+                sb.append("regex");
+                if (options.searchLimitSpecified()) {
+                    appendLimit(sb);
+                }
+                appendFlags(sb);
+            }
         }
 
         sb.append('\t');
-        if (options.mode() == MatchMode.SEARCH) {
+        if (options.mode() == MatchMode.SEARCH || options.mode() == MatchMode.REGEX) {
             if (value != null) {
                 sb.append(escapeValue(value));
             }
@@ -701,6 +733,11 @@ public class MagicNumber {
             sb.append('/');
             sb.append(flagString);
         }
+    }
+
+    private void appendLimit(StringBuilder sb) {
+        sb.append('/');
+        sb.append(options.searchLimit());
     }
 
     /**
