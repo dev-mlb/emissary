@@ -215,7 +215,7 @@ public class MagicNumberFactory {
         char offsetUnary;
         try {
             depth = getEntryDepth(columns[0]);
-            offsetUnary = resolveOffsetUnary(columns);
+            offsetUnary = resolveOffsetUnary(columns, depth);
             offset = resolveOffset(columns, depth);
         } catch (Exception e) {
             throw new ParseException("Error on column 0:" + columns[0] + ". " + e.getMessage());
@@ -502,8 +502,12 @@ public class MagicNumberFactory {
         }
     }
 
-    private static char resolveOffsetUnary(String[] columns) {
-        if (!columns[0].isEmpty() && columns[0].charAt(0) == '&') {
+    private static char resolveOffsetUnary(String[] columns, int depth) {
+        String entry = columns[0];
+        if (depth > 0) {
+            entry = entry.substring(depth);
+        }
+        if (!entry.isEmpty() && entry.charAt(0) == '&') {
             return '&';
         }
         return (char) 0;

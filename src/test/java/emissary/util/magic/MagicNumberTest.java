@@ -201,7 +201,7 @@ class MagicNumberTest extends UnitTest {
     @Test
     void testMatchReturnsSpan() throws ParseException {
         MagicNumber m = MagicNumberFactory.buildMagicNumber("1 string ABC FOO");
-        MagicNumber.MagicMatch match = m.match("xABCx".getBytes(UTF_8));
+        MagicNumber.MagicMatch match = m.match("xABCx".getBytes(UTF_8), 0);
         assertTrue(match != null, "the string rule should match at its offset");
         assertEquals(1, match.start(), "the match should start at the rule offset");
         assertEquals(4, match.end(), "the match should cover the expected value");
@@ -210,7 +210,7 @@ class MagicNumberTest extends UnitTest {
     @Test
     void testMatchReturnsNullWhenNoMatch() throws ParseException {
         MagicNumber m = MagicNumberFactory.buildMagicNumber("1 string ABC FOO");
-        assertTrue(m.match("xABDx".getBytes(UTF_8)) == null, "a non-matching rule should not return a span");
+        assertTrue(m.match("xABDx".getBytes(UTF_8), 0) == null, "a non-matching rule should not return a span");
     }
 
     @Test
@@ -240,7 +240,7 @@ class MagicNumberTest extends UnitTest {
     @Test
     void testSearchMatchReturnsSpan() throws ParseException {
         MagicNumber m = MagicNumberFactory.buildMagicNumber("0 search/16 =needle FOO");
-        MagicNumber.MagicMatch match = m.match("xxneedlexx".getBytes(UTF_8));
+        MagicNumber.MagicMatch match = m.match("xxneedlexx".getBytes(UTF_8), 0);
         assertTrue(match != null, "the search rule should match");
         assertEquals(2, match.start(), "the span should start at the found position");
         assertEquals(8, match.end(), "the span should cover the needle");

@@ -247,6 +247,18 @@ class MagicNumberFactoryTest extends UnitTest {
     }
 
     @Test
+    void testRelativeOffsetContinuation() throws ParseException {
+        String config = """
+                0 search/16 =HEADER FOO
+                >&0 string NEXT BAR
+                """;
+        List<MagicNumber> rules = MagicNumberFactory.buildMagicNumberList(config.getBytes(UTF_8), null, null);
+        assertEquals(1, rules.size());
+        assertEquals("FOO BAR", rules.get(0).describe("HEADERNEXT".getBytes(UTF_8)),
+                "a relative continuation should anchor at the end of the parent match");
+    }
+
+    @Test
     void testRegexCanReplaceLongRepeatedLiteral() throws ParseException {
         String literalConfig = "0 string " + "\\0".repeat(27) + "\\1\\0 old timezone data\n";
         String regexConfig = "0 regex/29 ^\\x00{27}\\x01\\x00 old timezone data\n";

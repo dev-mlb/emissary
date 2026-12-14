@@ -11,8 +11,26 @@ import java.nio.file.Path;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class MagicNumberUtilTest extends UnitTest {
+    @Test
+    void testDefaultMagicLoadsSearchAndRegexRules() throws IOException {
+        Path defaultMagic = Path.of("src/main/config/magic");
+        assumeTrue(Files.exists(defaultMagic), "default magic file is available in the source tree");
+
+        MagicNumberUtil m = new MagicNumberUtil();
+        m.setErrorLogging(true);
+        m.load(defaultMagic.toFile(), true);
+
+        assertTrue(m.size() > 2000, "the default magic should still load its fixed-offset rules");
+        String errorLog = m.getErrorLog();
+        assertFalse(errorLog.contains("search/N' not supported"), "search rules must no longer be rejected");
+        assertFalse(errorLog.contains("regex' not supported"), "regex rules must no longer be rejected");
+    }
+
     @Test
     void testMultipleFileLoads() throws IOException {
         MagicNumberUtil m = new MagicNumberUtil();

@@ -50,7 +50,7 @@
  * <tr>
  * <td>Relative position marker ({@code &})</td>
  * <td>Position relative to the end of the previous field</td>
- * <td><b>Marker is read then ignored</b>; treated as a fixed position from the start of the file</td>
+ * <td>Yes, anchored at the end of the parent match (approximated per dependency layer)</td>
  * <td>{@code >&4}</td>
  * </tr>
  * <tr>
@@ -252,7 +252,6 @@
  *
  * Notes:
  *   &gt;(0x3c.l)  lelong  x   \b resource fork           - indirect position: rule is dropped entirely
- *   &gt;&amp;4        beshort x   \b, next header            - relative marker ignored: checked at absolute position 4
  *   0  regex/s   a.b   dot-all match   - regex "s" is DOTALL here, not libmagic's match-start anchoring
  *   0  regex/m   ^foo  line anchor     - regex "^"/"$" match window boundaries unless /m is given
  * </pre>

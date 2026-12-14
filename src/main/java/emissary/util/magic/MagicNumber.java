@@ -260,12 +260,18 @@ public class MagicNumber {
      */
     @Nullable
     public String describe(byte[] data) {
-        String desc = describeSelf(data);
+        MagicMatch match = match(data, 0);
+        if (match == null) {
+            return null;
+        }
+        String desc = format(description, data, match.start());
         if (desc == null) {
             return null;
         }
         StringBuilder sb = new StringBuilder(desc);
-        return escapeBackspace(describeDependents(data, sb, 0));
+        int[] layerEnds = new int[dependencyLayers.size() + 1];
+        layerEnds[0] = match.end();
+        return escapeBackspace(describeDependents(data, sb, 0, layerEnds));
     }
 
     /**
@@ -284,21 +290,6 @@ public class MagicNumber {
             s.append(desc.charAt(i));
         }
         return s.toString();
-    }
-
-    /**
-     * Tests this rule on its own, without checking sub-rules.
-     *
-     * @param data the raw file bytes
-     * @return the formatted description, or null if it doesn't match
-     */
-    @Nullable
-    private String describeSelf(byte[] data) {
-        MagicMatch match = match(data);
-        if (match == null) {
-            return null;
-        }
-        return format(description, data, match.start());
     }
 
     /**
@@ -375,8 +366,14 @@ public class MagicNumber {
     /**
      * Checks sub-rule layers one level at a time, continuing down the chain as long as at least one rule in the current
      * layer matches.
+     *
+     * <p>
+     * Standard magic relative offsets ({@code >&N}) are anchored at the end of the previous matched field. This
+     * implementation approximates that by tracking the end of the last match for each layer; it is documented as an
+     * approximation of libmagic's parent-child tree, not a replacement for it.
+     * </p>
      */
-    private String describeDependents(byte[] data, StringBuilder sb, int layer) {
+    private String describeDependents(byte[] data, StringBuilder sb, int layer, int[] layerEnds) {
         log.debug("DESCRIBING DEPENDENTS at layer {}", layer);
         if (layer >= dependencyLayers.size()) {
             log.debug("Not enough dependents for layer {}", layer);
@@ -384,24 +381,31 @@ public class MagicNumber {
         }
 
         boolean shouldContinue = false;
+        int parentEnd = layerEnds[layer];
         List<MagicNumber> dependentItems = dependencyLayers.get(layer);
         log.debug("Found {} items at layer {}", dependentItems.size(), layer);
         for (MagicNumber dependentItem : dependentItems) {
-            String s = dependentItem.describeSelf(data);
+            MagicMatch match = dependentItem.match(data, parentEnd);
 
-            if (s != null) {
-                if (sb.length() > 0) {
-                    sb.append(' ');
+            if (match != null) {
+                String s = dependentItem.format(dependentItem.description, data, match.start());
+                if (s != null) {
+                    if (sb.length() > 0) {
+                        sb.append(' ');
+                    }
+                    sb.append(s);
+                    shouldContinue = true;
+                    if (layer + 1 < layerEnds.length) {
+                        layerEnds[layer + 1] = match.end();
+                    }
                 }
-                sb.append(s);
-                shouldContinue = true;
             }
         }
 
         if (!shouldContinue) {
             return sb.toString();
         }
-        return describeDependents(data, sb, layer + 1);
+        return describeDependents(data, sb, layer + 1, layerEnds);
     }
 
     /**
@@ -411,41 +415,46 @@ public class MagicNumber {
      * @return true if the bytes match the rule's criteria
      */
     public boolean test(byte[] data) {
-        return match(data) != null;
+        return match(data, 0) != null;
     }
 
     /**
      * Locates this rule in the input and returns the matched span.
      *
      * @param data the raw file bytes
+     * @param baseOffset the anchor for relative ({@code &}) rules
      * @return the matched span, or null if the rule does not match
      */
     @Nullable
-    MagicMatch match(byte[] data) {
+    MagicMatch match(byte[] data, int baseOffset) {
         if (data == null) {
             return null;
         }
+        int effectiveOffset = offsetUnary == '&' ? baseOffset + offset : offset;
+        if (effectiveOffset < 0) {
+            return null;
+        }
         return switch (options.mode()) {
-            case FIXED -> matchFixed(data);
-            case SEARCH -> matchSearch(data, offset);
-            case REGEX -> matchRegex(data, offset);
+            case FIXED -> matchFixed(data, effectiveOffset);
+            case SEARCH -> matchSearch(data, effectiveOffset);
+            case REGEX -> matchRegex(data, effectiveOffset);
         };
     }
 
     @Nullable
-    private MagicMatch matchFixed(byte[] data) {
+    private MagicMatch matchFixed(byte[] data, int effectiveOffset) {
         if (substitute) {
-            byte[] subject = extractElement(data, offset, dataTypeLength);
-            return subject == null ? null : new MagicMatch(offset, offset + dataTypeLength);
+            byte[] subject = extractElement(data, effectiveOffset, dataTypeLength);
+            return subject == null ? null : new MagicMatch(effectiveOffset, effectiveOffset + dataTypeLength);
         }
         if (dataType == MagicDataType.STRING) {
-            return matchString(data, offset);
+            return matchString(data, effectiveOffset);
         }
-        byte[] subject = extractElement(data, offset, dataTypeLength);
+        byte[] subject = extractElement(data, effectiveOffset, dataTypeLength);
         if (subject == null || !matches(subject)) {
             return null;
         }
-        return new MagicMatch(offset, offset + dataTypeLength);
+        return new MagicMatch(effectiveOffset, effectiveOffset + dataTypeLength);
     }
 
     @Nullable
