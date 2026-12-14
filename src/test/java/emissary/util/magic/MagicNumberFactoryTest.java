@@ -188,6 +188,17 @@ class MagicNumberFactoryTest extends UnitTest {
     }
 
     @Test
+    void testToStringRoundTripForStringFlags() throws ParseException {
+        for (String line : new String[] {
+                "0 string/cW BATCH some description",
+                "0 string/w A some description"}) {
+            MagicNumber parsed = MagicNumberFactory.buildMagicNumber(line);
+            MagicNumber reparsed = MagicNumberFactory.buildMagicNumber(parsed.toString());
+            assertEquals(parsed.toString(), reparsed.toString(), "string flags must survive a toString round trip");
+        }
+    }
+
+    @Test
     void testStringSubstitutionDescribe() throws ParseException {
         MagicNumber m = MagicNumberFactory.buildMagicNumber("0 string x %s");
         assertEquals("A", m.describe(new byte[] {0x41}), "a %s string substitution should emit the single byte as text");

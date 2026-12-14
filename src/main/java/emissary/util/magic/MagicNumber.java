@@ -219,8 +219,8 @@ public class MagicNumber {
      * Mode-specific parsing and matching state, kept in one object so the constructor does not grow a parameter per
      * feature.
      */
-    record RuleOptions(MatchMode mode) {
-        static final RuleOptions DEFAULT = new RuleOptions(MatchMode.FIXED);
+    record RuleOptions(MatchMode mode, int flags) {
+        static final RuleOptions DEFAULT = new RuleOptions(MatchMode.FIXED, TextFlags.NONE);
     }
 
     public boolean isSubstitute() {
@@ -418,6 +418,13 @@ public class MagicNumber {
 
     @Nullable
     private MagicMatch matchFixed(byte[] data) {
+        if (substitute) {
+            byte[] subject = extractElement(data, offset, dataTypeLength);
+            return subject == null ? null : new MagicMatch(offset, offset + dataTypeLength);
+        }
+        if (dataType == MagicDataType.STRING) {
+            return matchString(data, offset);
+        }
         byte[] subject = extractElement(data, offset, dataTypeLength);
         if (subject == null || !matches(subject)) {
             return null;
@@ -425,16 +432,120 @@ public class MagicNumber {
         return new MagicMatch(offset, offset + dataTypeLength);
     }
 
+    @Nullable
+    private MagicMatch matchString(byte[] data, int effectiveOffset) {
+        if (value == null) {
+            return null;
+        }
+        int valueLength = value.length;
+        int end;
+        if (TextFlags.has(options.flags(), TextFlags.OPTIONAL_WHITESPACE)
+                || TextFlags.has(options.flags(), TextFlags.COMPACT_WHITESPACE)) {
+            end = literalEnd(data, effectiveOffset, value, options.flags());
+        } else if (mask != null) {
+            if (effectiveOffset + valueLength > data.length) {
+                return null;
+            }
+            for (int i = 0; i < valueLength; i++) {
+                int masked = data[effectiveOffset + i] & (i < mask.length ? mask[i] : 0xFF);
+                if (masked != (value[i] & 0xFF)) {
+                    return null;
+                }
+            }
+            end = effectiveOffset + valueLength;
+        } else {
+            if (effectiveOffset + valueLength > data.length) {
+                return null;
+            }
+            boolean equal = TextFlags.has(options.flags(), TextFlags.CASE_INSENSITIVE)
+                    ? equalsIgnoreCase(data, effectiveOffset, value)
+                    : Arrays.equals(data, effectiveOffset, effectiveOffset + valueLength, value, 0, valueLength);
+            if (!equal) {
+                return null;
+            }
+            end = effectiveOffset + valueLength;
+        }
+        return end < 0 ? null : new MagicMatch(effectiveOffset, end);
+    }
+
+    /**
+     * Attempts to match a (possibly whitespace-tolerant) literal at the given position.
+     *
+     * @return the exclusive end position of the match, or -1 if it does not match
+     */
+    private static int literalEnd(byte[] data, int start, byte[] value, int flags) {
+        boolean optionalWhitespace = TextFlags.has(flags, TextFlags.OPTIONAL_WHITESPACE);
+        boolean compactWhitespace = TextFlags.has(flags, TextFlags.COMPACT_WHITESPACE);
+        boolean ignoreCase = TextFlags.has(flags, TextFlags.CASE_INSENSITIVE);
+        int di = start;
+        int vi = 0;
+        while (vi < value.length) {
+            byte v = value[vi];
+            if (isWhitespace(v)) {
+                if (optionalWhitespace) {
+                    if (di < data.length && isWhitespace(data[di])) {
+                        di++;
+                    }
+                    vi++;
+                } else if (compactWhitespace) {
+                    int required = 0;
+                    while (vi < value.length && isWhitespace(value[vi])) {
+                        required++;
+                        vi++;
+                    }
+                    int seen = 0;
+                    while (di < data.length && isWhitespace(data[di])) {
+                        di++;
+                        seen++;
+                    }
+                    if (seen < required) {
+                        return -1;
+                    }
+                } else {
+                    if (di >= data.length || !isWhitespace(data[di])) {
+                        return -1;
+                    }
+                    di++;
+                    vi++;
+                }
+                continue;
+            }
+            if (di >= data.length) {
+                return -1;
+            }
+            byte d = data[di];
+            if (ignoreCase ? fold(d) != fold(v) : d != v) {
+                return -1;
+            }
+            di++;
+            vi++;
+        }
+        return di;
+    }
+
+    private static boolean isWhitespace(byte b) {
+        return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f' || b == 0x0B;
+    }
+
+    private static int fold(byte b) {
+        int value = b & 0xFF;
+        if (value >= 'A' && value <= 'Z') {
+            return value + 'a' - 'A';
+        }
+        return value;
+    }
+
+    private static boolean equalsIgnoreCase(byte[] data, int offset, byte[] value) {
+        for (int i = 0; i < value.length; i++) {
+            if (fold(data[offset + i]) != fold(value[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private boolean matches(byte[] subject) {
-        if (substitute) {
-            return true;
-        }
-
         applyMask(subject);
-
-        if (dataType == MagicDataType.STRING) {
-            return Arrays.equals(subject, value);
-        }
 
         if (value == null || subject.length != value.length) {
             return false;
@@ -507,16 +618,21 @@ public class MagicNumber {
                     sb.append('&');
                     sb.append(MagicMath.byteArrayToHexString(mask));
                 }
+                if (dataType == MagicDataType.STRING && options.flags() != TextFlags.NONE) {
+                    appendFlags(sb);
+                }
             }
         }
 
         sb.append('\t');
-        if (unaryOperator == MAGICOPERATOR_EQUAL_LTHAN) {
-            sb.append("<=");
-        } else if (unaryOperator == MAGICOPERATOR_EQUAL_GTHAN) {
-            sb.append(">=");
-        } else {
-            sb.append(unaryOperator);
+        if (dataType != MagicDataType.STRING) {
+            if (unaryOperator == MAGICOPERATOR_EQUAL_LTHAN) {
+                sb.append("<=");
+            } else if (unaryOperator == MAGICOPERATOR_EQUAL_GTHAN) {
+                sb.append(">=");
+            } else {
+                sb.append(unaryOperator);
+            }
         }
 
         if (dataType == MagicDataType.STRING && value != null) {
@@ -528,6 +644,14 @@ public class MagicNumber {
         sb.append('\t');
         sb.append(description);
         return sb.toString();
+    }
+
+    private void appendFlags(StringBuilder sb) {
+        String flagString = TextFlags.toString(options.flags());
+        if (!flagString.isEmpty()) {
+            sb.append('/');
+            sb.append(flagString);
+        }
     }
 
     /**

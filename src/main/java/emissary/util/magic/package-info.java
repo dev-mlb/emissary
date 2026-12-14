@@ -126,7 +126,7 @@
  * <tr>
  * <td>Text modifiers (case-insensitivity, whitespace rules)</td>
  * <td>Yes</td>
- * <td><b>Ignored</b>; treated as plain text</td>
+ * <td>Yes for {@code c}, {@code w}, and {@code W}; {@code t} and {@code b} are accepted and ignored</td>
  * <td>{@code string/W}, {@code string/cW}</td>
  * </tr>
  * <tr>
@@ -252,7 +252,7 @@
  * Parsed with minor behavioral differences:
  *   &gt;(0x3c.l)  lelong  x   \b resource fork           - indirect position: rule is dropped entirely
  *   &gt;&amp;4        beshort x   \b, next header            - relative marker ignored: checked at absolute position 4
- *   0  string/W  ABCDEF   whitespace tolerant match   - modifier ignored: requires exact text spacing
+ *   0  string/W  ABCDEF   whitespace tolerant match   - supported: pattern blanks match a run of blanks
  * </pre>
  */
 package emissary.util.magic;

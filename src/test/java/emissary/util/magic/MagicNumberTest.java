@@ -214,6 +214,30 @@ class MagicNumberTest extends UnitTest {
     }
 
     @Test
+    void testStringCaseInsensitive() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 string/c ABCD FOO");
+        assertTrue(m.test("aBcD".getBytes(UTF_8)), "string/c should compare case-insensitively");
+        assertFalse(MagicNumberFactory.buildMagicNumber("0 string ABCD FOO").test("aBcD".getBytes(UTF_8)),
+                "string without flags should be case-sensitive");
+    }
+
+    @Test
+    void testStringOptionalWhitespace() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 string/w A\\ B FOO");
+        assertTrue(m.test("AB".getBytes(UTF_8)), "string/w should allow the blank to be skipped");
+        assertTrue(m.test("A B".getBytes(UTF_8)), "string/w should allow the blank to be present");
+        assertFalse(m.test("A  B".getBytes(UTF_8)), "string/w should allow at most one blank");
+    }
+
+    @Test
+    void testStringCompactWhitespace() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 string/W A\\ B FOO");
+        assertTrue(m.test("A B".getBytes(UTF_8)), "string/W should match one blank");
+        assertTrue(m.test("A   B".getBytes(UTF_8)), "string/W should match a run of blanks");
+        assertFalse(m.test("AB".getBytes(UTF_8)), "string/W should require at least one blank");
+    }
+
+    @Test
     void testString() throws ParseException {
         // ABCD
         MagicNumber m = MagicNumberFactory.buildMagicNumber("0 string ABCD FOO");

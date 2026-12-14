@@ -220,6 +220,7 @@ public class MagicNumberFactory {
         MagicDataType dataType;
         int dataTypeLength;
         byte[] mask;
+        int flags = resolveTextFlags(columns[1]);
         try {
             dataType = resolveDataType(columns);
             dataTypeLength = dataType.getFixedByteLength();
@@ -250,7 +251,15 @@ public class MagicNumberFactory {
         }
 
         return new MagicNumber(depth, offset, offsetUnary, dataType, dataTypeLength, mask, unaryOperator, value,
-                substitute, columns[3]);
+                substitute, columns[3], new MagicNumber.RuleOptions(MagicNumber.MatchMode.FIXED, flags));
+    }
+
+    private static int resolveTextFlags(String typeSpec) {
+        int slash = typeSpec.indexOf('/');
+        if (slash < 0) {
+            return TextFlags.NONE;
+        }
+        return TextFlags.parse(typeSpec.substring(slash + 1));
     }
 
     /**
