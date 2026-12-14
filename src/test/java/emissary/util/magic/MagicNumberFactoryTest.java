@@ -188,13 +188,54 @@ class MagicNumberFactoryTest extends UnitTest {
     }
 
     @Test
+    void testSearchFindsLiteralWithinWindow() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 search/16 =needle FOO");
+        assertTrue(m.test("prefix needle suffix".getBytes(UTF_8)), "search should find the literal inside the window");
+        assertFalse(m.test("no match here".getBytes(UTF_8)), "search should not match absent text");
+        assertFalse(MagicNumberFactory.buildMagicNumber("0 search/4 =needle FOO").test("xxxxneedle".getBytes(UTF_8)),
+                "search must only attempt matches starting inside its window");
+    }
+
+    @Test
+    void testSearchCaseInsensitive() throws ParseException {
+        MagicNumber sensitive = MagicNumberFactory.buildMagicNumber("0 search/16 =NeEdLe FOO");
+        MagicNumber insensitive = MagicNumberFactory.buildMagicNumber("0 search/16/c =NeEdLe FOO");
+        byte[] data = "a needle here".getBytes(UTF_8);
+        assertFalse(sensitive.test(data), "case-sensitive search must not match different case");
+        assertTrue(insensitive.test(data), "case-insensitive search must match different case");
+    }
+
+    @Test
+    void testSearchOptionalWhitespace() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 search/16/w =a\\ b FOO");
+        assertTrue(m.test("ab".getBytes(UTF_8)), "optional whitespace allows the blank to be skipped");
+        assertTrue(m.test("a b".getBytes(UTF_8)), "optional whitespace allows the blank to be present");
+        assertFalse(m.test("a  b".getBytes(UTF_8)), "optional whitespace matches at most one blank");
+    }
+
+    @Test
+    void testSearchCompactWhitespace() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 search/16/W =a\\ b FOO");
+        assertTrue(m.test("a b".getBytes(UTF_8)), "compact whitespace matches one blank");
+        assertTrue(m.test("a   b".getBytes(UTF_8)), "compact whitespace matches a run of blanks");
+        assertFalse(m.test("ab".getBytes(UTF_8)), "compact whitespace requires at least one blank");
+    }
+
+    @Test
+    void testSearchRequiresExplicitBound() {
+        assertThrows(ParseException.class, () -> MagicNumberFactory.buildMagicNumber("0 search =needle FOO"),
+                "search rules must specify a bound");
+    }
+
+    @Test
     void testToStringRoundTripForStringFlags() throws ParseException {
         for (String line : new String[] {
                 "0 string/cW BATCH some description",
-                "0 string/w A some description"}) {
+                "0 string/w A some description",
+                "0 search/4096/cwt =needle some description"}) {
             MagicNumber parsed = MagicNumberFactory.buildMagicNumber(line);
             MagicNumber reparsed = MagicNumberFactory.buildMagicNumber(parsed.toString());
-            assertEquals(parsed.toString(), reparsed.toString(), "string flags must survive a toString round trip");
+            assertEquals(parsed.toString(), reparsed.toString(), "text flags must survive a toString round trip");
         }
     }
 

@@ -114,7 +114,7 @@
  * <tr>
  * <td>Bounded text search ({@code search/N})</td>
  * <td>Searches up to N bytes</td>
- * <td><b>Rejected</b></td>
+ * <td>Yes; scans N positions starting at the rule offset</td>
  * <td>{@code search/256 self}</td>
  * </tr>
  * <tr>
@@ -242,10 +242,10 @@
  *   &gt;4   beshort  x                       \b, version %d        - pulls value into description text
  *   0   belong&amp;0xffffff00        0xffd8ff00      JPEG image data          - uses bit masks for checks
  *   &gt;0   byte&amp;0x1F                0x07            \b, LZMA compressed      - checks masked nibble values
+ *   0   search/256  =self             Embedded marker         - bounded text search
  *
  * Skipped when error handling is enabled:
  *   0   ubelong  &amp;0x000f0000     0x000e0000      Mach-O universal binary    - unsigned numbers
- *   &gt;&amp;32 search/256 self                \b, contains embedded zip   - bounded text search
  *   0   regex   ^#!.*python    Python script               - regular expressions
  *   0   lequad  x                       Little-endian 64-bit        - large 8-byte numbers
  *

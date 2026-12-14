@@ -238,6 +238,15 @@ class MagicNumberTest extends UnitTest {
     }
 
     @Test
+    void testSearchMatchReturnsSpan() throws ParseException {
+        MagicNumber m = MagicNumberFactory.buildMagicNumber("0 search/16 =needle FOO");
+        MagicNumber.MagicMatch match = m.match("xxneedlexx".getBytes(UTF_8));
+        assertTrue(match != null, "the search rule should match");
+        assertEquals(2, match.start(), "the span should start at the found position");
+        assertEquals(8, match.end(), "the span should cover the needle");
+    }
+
+    @Test
     void testString() throws ParseException {
         // ABCD
         MagicNumber m = MagicNumberFactory.buildMagicNumber("0 string ABCD FOO");

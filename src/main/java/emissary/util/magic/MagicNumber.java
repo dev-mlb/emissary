@@ -10,6 +10,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Queue;
 
@@ -209,7 +210,9 @@ public class MagicNumber {
     /** How a rule locates its bytes in the input. */
     enum MatchMode {
         /** Read a fixed-size field at a fixed offset. */
-        FIXED
+        FIXED,
+        /** Search a bounded window for a literal string. */
+        SEARCH
     }
 
     /** A matched byte range in the input. */
@@ -219,8 +222,8 @@ public class MagicNumber {
      * Mode-specific parsing and matching state, kept in one object so the constructor does not grow a parameter per
      * feature.
      */
-    record RuleOptions(MatchMode mode, int flags) {
-        static final RuleOptions DEFAULT = new RuleOptions(MatchMode.FIXED, TextFlags.NONE);
+    record RuleOptions(MatchMode mode, int flags, int searchLimit) {
+        static final RuleOptions DEFAULT = new RuleOptions(MatchMode.FIXED, TextFlags.NONE, 0);
     }
 
     public boolean isSubstitute() {
@@ -285,17 +288,22 @@ public class MagicNumber {
      */
     @Nullable
     private String describeSelf(byte[] data) {
-        if (!test(data)) {
+        MagicMatch match = match(data);
+        if (match == null) {
             return null;
         }
-        return format(description, data);
+        return format(description, data, match.start());
     }
 
     /**
      * Fills in dynamic placeholders (like %d or %s) in the description text using values pulled straight from the file
      * bytes.
+     *
+     * @param desc the description template
+     * @param data the raw file bytes
+     * @param matchStart the offset of the matched field, used for substitutions
      */
-    private String format(@Nullable String desc, byte[] data) {
+    private String format(@Nullable String desc, byte[] data, int matchStart) {
 
         if (!substitute || desc == null) {
             return desc;
@@ -312,17 +320,17 @@ public class MagicNumber {
                 char subType = chars.poll();
                 if (dataType == MagicDataType.STRING) {
                     if (subType == 'd' || subType == 'l') {
-                        byte[] subData = extractElement(data, offset, dataTypeLength);
+                        byte[] subData = extractElement(data, matchStart, dataTypeLength);
                         if (subData != null) {
                             sb.append(MagicMath.byteArrayToString(subData, 10));
                         }
-                    } else if (offset < data.length) {
-                        String sub = new String(Objects.requireNonNull(extractElement(data, offset, 1)), DEFAULT_CHARSET);
+                    } else if (matchStart < data.length) {
+                        String sub = new String(Objects.requireNonNull(extractElement(data, matchStart, 1)), DEFAULT_CHARSET);
                         sb.append(sub);
                     }
                 } else if (subType == 'c' || subType == 's') {
 
-                    byte[] subData = extractElement(data, offset, dataTypeLength);
+                    byte[] subData = extractElement(data, matchStart, dataTypeLength);
                     if (subData != null) {
                         String sub = new String(subData, DEFAULT_CHARSET);
                         sb.append(sub);
@@ -330,7 +338,7 @@ public class MagicNumber {
 
                 } else {
 
-                    byte[] subData = extractElement(data, offset, dataTypeLength);
+                    byte[] subData = extractElement(data, matchStart, dataTypeLength);
                     if (subData != null) {
                         if (!dataType.isBigEndian()) {
                             reverseBytes(subData);
@@ -413,6 +421,7 @@ public class MagicNumber {
         }
         return switch (options.mode()) {
             case FIXED -> matchFixed(data);
+            case SEARCH -> matchSearch(data, offset);
         };
     }
 
@@ -466,6 +475,35 @@ public class MagicNumber {
             end = effectiveOffset + valueLength;
         }
         return end < 0 ? null : new MagicMatch(effectiveOffset, end);
+    }
+
+    @Nullable
+    private MagicMatch matchSearch(byte[] data, int effectiveOffset) {
+        if (value == null || options.searchLimit() <= 0 || value.length == 0) {
+            return null;
+        }
+        int valueLength = value.length;
+        int lastStart = Math.min(data.length, effectiveOffset + options.searchLimit());
+        boolean whitespaceSensitive = TextFlags.has(options.flags(), TextFlags.OPTIONAL_WHITESPACE)
+                || TextFlags.has(options.flags(), TextFlags.COMPACT_WHITESPACE);
+        boolean ignoreCase = TextFlags.has(options.flags(), TextFlags.CASE_INSENSITIVE);
+        for (int start = effectiveOffset; start < lastStart; start++) {
+            if (whitespaceSensitive) {
+                int end = literalEnd(data, start, value, options.flags());
+                if (end >= 0) {
+                    return new MagicMatch(start, end);
+                }
+            } else if (start + valueLength <= data.length) {
+                boolean found = ignoreCase ? equalsIgnoreCase(data, start, value)
+                        : Arrays.equals(data, start, start + valueLength, value, 0, valueLength);
+                if (found) {
+                    return new MagicMatch(start, start + valueLength);
+                }
+            } else {
+                break;
+            }
+        }
+        return null;
     }
 
     /**
@@ -622,23 +660,34 @@ public class MagicNumber {
                     appendFlags(sb);
                 }
             }
-        }
-
-        sb.append('\t');
-        if (dataType != MagicDataType.STRING) {
-            if (unaryOperator == MAGICOPERATOR_EQUAL_LTHAN) {
-                sb.append("<=");
-            } else if (unaryOperator == MAGICOPERATOR_EQUAL_GTHAN) {
-                sb.append(">=");
-            } else {
-                sb.append(unaryOperator);
+            case SEARCH -> {
+                sb.append("search/");
+                sb.append(options.searchLimit());
+                appendFlags(sb);
             }
         }
 
-        if (dataType == MagicDataType.STRING && value != null) {
-            sb.append(new String(value, DEFAULT_CHARSET));
+        sb.append('\t');
+        if (options.mode() == MatchMode.SEARCH) {
+            if (value != null) {
+                sb.append(escapeValue(value));
+            }
         } else {
-            sb.append(MagicMath.byteArrayToHexString(value));
+            if (dataType != MagicDataType.STRING) {
+                if (unaryOperator == MAGICOPERATOR_EQUAL_LTHAN) {
+                    sb.append("<=");
+                } else if (unaryOperator == MAGICOPERATOR_EQUAL_GTHAN) {
+                    sb.append(">=");
+                } else {
+                    sb.append(unaryOperator);
+                }
+            }
+
+            if (dataType == MagicDataType.STRING && value != null) {
+                sb.append(new String(value, DEFAULT_CHARSET));
+            } else {
+                sb.append(MagicMath.byteArrayToHexString(value));
+            }
         }
 
         sb.append('\t');
@@ -652,6 +701,23 @@ public class MagicNumber {
             sb.append('/');
             sb.append(flagString);
         }
+    }
+
+    /**
+     * Renders a literal/pattern value so it survives tokenization when the rule is parsed again.
+     */
+    private static String escapeValue(byte[] value) {
+        StringBuilder sb = new StringBuilder(value.length);
+        for (int i = 0; i < value.length; i++) {
+            int b = value[i] & 0xFF;
+            boolean operatorStart = i == 0 && (b == '=' || b == '<' || b == '>' || b == '!' || b == '&' || b == '^');
+            if (b == ' ' || b == '\\' || operatorStart || b < 0x20 || b > 0x7E) {
+                sb.append('\\').append(String.format(Locale.ROOT, "%03o", b));
+            } else {
+                sb.append((char) b);
+            }
+        }
+        return sb.toString();
     }
 
     /**

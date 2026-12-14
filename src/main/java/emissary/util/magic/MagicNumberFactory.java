@@ -39,6 +39,9 @@ public class MagicNumberFactory {
     protected static final List<String> IGNORABLE_DATATYPE_MSGS = List.of(UNSUPPORTED_DATATYPE_MSG_UNSIGNED,
             UNSUPPORTED_DATATYPE_MSG_REGEX, UNSUPPORTED_DATATYPE_MSG_SEARCH);
 
+    /** Largest window, in bytes, that a search rule may scan. */
+    public static final int MAX_SEARCH_LIMIT = 1024 * 1024;
+
     private MagicNumberFactory() {}
 
 
@@ -217,6 +220,21 @@ public class MagicNumberFactory {
             throw new ParseException("Error on column 0:" + columns[0] + ". " + e.getMessage());
         }
 
+        MagicNumber.MatchMode mode = resolveMatchMode(columns[1]);
+        if (mode != MagicNumber.MatchMode.FIXED) {
+            try {
+                return buildTextMagicNumber(columns, depth, offset, offsetUnary, mode);
+            } catch (ParseException e) {
+                if (swallowParseException) {
+                    log.debug("Warning unable to read column 1\t: {} - {}", columns[1], e.getMessage());
+                } else {
+                    log.error("original entry   \t: {}", entry);
+                    log.error("Error on column 1\t: {}", columns[1], e);
+                }
+                throw e;
+            }
+        }
+
         MagicDataType dataType;
         int dataTypeLength;
         byte[] mask;
@@ -251,7 +269,14 @@ public class MagicNumberFactory {
         }
 
         return new MagicNumber(depth, offset, offsetUnary, dataType, dataTypeLength, mask, unaryOperator, value,
-                substitute, columns[3], new MagicNumber.RuleOptions(MagicNumber.MatchMode.FIXED, flags));
+                substitute, columns[3], new MagicNumber.RuleOptions(MagicNumber.MatchMode.FIXED, flags, 0));
+    }
+
+    private static MagicNumber.MatchMode resolveMatchMode(String typeSpec) {
+        if (typeSpec.startsWith("search")) {
+            return MagicNumber.MatchMode.SEARCH;
+        }
+        return MagicNumber.MatchMode.FIXED;
     }
 
     private static int resolveTextFlags(String typeSpec) {
@@ -261,6 +286,105 @@ public class MagicNumberFactory {
         }
         return TextFlags.parse(typeSpec.substring(slash + 1));
     }
+
+    /**
+     * Builds a {@code search/N} rule.
+     */
+    private static MagicNumber buildTextMagicNumber(String[] columns, int depth, int offset, char offsetUnary,
+            MagicNumber.MatchMode mode) throws ParseException {
+        if (columns[1].indexOf('&') >= 0) {
+            throw new ParseException("Masks are not supported with " + mode.name().toLowerCase(Locale.ROOT) + " rules");
+        }
+
+        TextSpec spec = parseTextSpec(columns[1].substring("search".length()), mode);
+        byte[] value = buildSearchValue(columns[2]);
+        return new MagicNumber(depth, offset, offsetUnary, MagicDataType.STRING, value.length, null,
+                MagicNumber.MAGICOPERATOR_DEFAULT, value, false, columns[3],
+                new MagicNumber.RuleOptions(mode, spec.flags, spec.limit));
+    }
+
+    private static byte[] buildSearchValue(String column) {
+        String subject = stripLeadingRelation(column);
+        return MagicMath.parseEscapedString(subject);
+    }
+
+    private static String stripLeadingRelation(String column) {
+        if (column.isEmpty()) {
+            return column;
+        }
+        char first = column.charAt(0);
+        if (first == MagicNumber.MAGICOPERATOR_AND || first == MagicNumber.MAGICOPERATOR_GTHAN
+                || first == MagicNumber.MAGICOPERATOR_LTHAN || first == MagicNumber.MAGICOPERATOR_NOT
+                || first == MagicNumber.MAGICOPERATOR_BWAND || first == MagicNumber.MAGICOPERATOR_BWNOT) {
+            return column.substring(1);
+        }
+        return column;
+    }
+
+    private static TextSpec parseTextSpec(String remainder, MagicNumber.MatchMode mode) throws ParseException {
+        String rest = remainder.startsWith("/") ? remainder.substring(1) : remainder;
+        int limit = -1;
+        boolean limitSpecified = false;
+        int flags = TextFlags.NONE;
+
+        if (!rest.isEmpty()) {
+            int slash = rest.indexOf('/');
+            String first = slash >= 0 ? rest.substring(0, slash) : rest;
+            String extra = slash >= 0 ? rest.substring(slash + 1) : null;
+
+            int numericEnd = numericPrefixEnd(first);
+            if (numericEnd > 0) {
+                try {
+                    limit = MagicMath.stringToInt(first.substring(0, numericEnd));
+                } catch (NumberFormatException e) {
+                    throw new ParseException(
+                            "Malformed " + mode.name().toLowerCase(Locale.ROOT) + " bound: " + first, e);
+                }
+                limitSpecified = true;
+                flags |= TextFlags.parse(first.substring(numericEnd));
+            } else {
+                flags |= TextFlags.parse(first);
+            }
+            if (extra != null) {
+                flags |= TextFlags.parse(extra);
+            }
+        }
+
+        if (mode == MagicNumber.MatchMode.SEARCH && !limitSpecified) {
+            throw new ParseException("search rules require an explicit bound, e.g. search/256");
+        }
+        if (limit < 0 || limit > MAX_SEARCH_LIMIT) {
+            throw new ParseException("Search bound out of range: " + limit);
+        }
+        if (limit == 0) {
+            log.debug("search bound is zero, rule will never match");
+        }
+        return new TextSpec(limit, limitSpecified, flags);
+    }
+
+    /**
+     * Returns the length of the numeric prefix (decimal, or {@code 0x} hex) of {@code s}, or zero if there is none.
+     */
+    private static int numericPrefixEnd(String s) {
+        if (s.isEmpty()) {
+            return 0;
+        }
+        int i = 0;
+        boolean hex = s.length() > 1 && s.charAt(0) == '0' && (s.charAt(1) == 'x' || s.charAt(1) == 'X');
+        if (hex) {
+            i = 2;
+            while (i < s.length() && Character.digit(s.charAt(i), 16) >= 0) {
+                i++;
+            }
+            return i > 2 ? i : 0;
+        }
+        while (i < s.length() && Character.isDigit(s.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    private record TextSpec(int limit, boolean limitSpecified, int flags) {}
 
     /**
      * Splits a configuration line into four distinct columns by spaces or tabs, taking escape characters into account.
